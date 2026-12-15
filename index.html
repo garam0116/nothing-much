@@ -210,6 +210,11 @@ h2,.title{color:var(--accent);font-size:16px}
 .author,.back,.title button{text-decoration:underline}
 button:hover{text-decoration:underline;text-underline-offset:4px}
 .item{gap:14px;padding:13px 10px;border-bottom:1px dashed var(--line)}
+.item.news{display:block;padding:6px 8px;overflow-wrap:anywhere}
+.news .meta{margin:0;line-height:1.45}
+.news .author{font-size:14px}
+.news small:last-child{margin-left:auto}
+.item.news p{line-height:1.55;font-size:14px;word-break:keep-all}
 #lookup{width:100%;margin:12px 0}
 .entry .back{margin-left:auto;flex:none}
 .entry p{font-size:14px}
@@ -226,7 +231,10 @@ time{white-space:nowrap}
 .post{padding:11px 8px;border-bottom:1px dashed var(--line);display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px}
 .story{text-align:left;color:var(--ink)}
 .count{color:#b45b26;font-size:13px}
-.post .author{justify-self:end}
+.byline{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
+.stamp{font-size:12px;font-variant-numeric:tabular-nums}
+.post .byline{flex-direction:column;align-items:end;max-width:115px;overflow-wrap:anywhere}
+.letter .byline{margin-top:6px}
 .letter{margin:18px 0 0;background:#fff8e4;border:1px solid #e5cf96;padding:13px 15px}
 .letter p,article p{margin:8px 0}
 article{padding:14px 10px}
@@ -253,7 +261,7 @@ dialog .photo{max-width:100px}
  .item{padding:12px 4px;align-items:start;gap:10px}
  .avatar{width:48px;height:48px}
  .post{grid-template-columns:1fr;gap:2px}
- .post .author{justify-self:start}
+ .post .byline{flex-direction:row;align-items:baseline;max-width:100%}
  .bottom{justify-content:center}
  .meta{gap:0 7px}
  #shell footer{padding:8px;gap:4px}
@@ -883,6 +891,187 @@ form.oninput=e=>{
 preset.onchange=()=>load(preset.selectedIndex)
 $('#clearForm').onclick=()=>{load(active,true);fields.name.focus()}
 
+
+
+// Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
+function parseScenes(source){
+ const scenes={}
+ for(const line of source.split('\n')){
+  const [,id,,sentence]=line.split('|').map(s=>s.trim())
+  if(!/^\d{3}$/.test(id))continue
+  const text=sentence.replace(/^(유이가|민수가|로빈이|유이와|로빈과) /,'')
+  if(!text||text===sentence||scenes[id])throw Error('원고 확인 '+id)
+  scenes[id]=text
+ }
+ for(let n=1;n<=100;n++)if(!scenes[sceneId(n)])throw Error('원고 누락 '+n)
+ if(Object.keys(scenes).length!==100)throw Error('원고 수 확인')
+ return scenes
+}
+const sceneId=n=>String(n).padStart(3,'0')
+const once=new Set([17,24,31,34,35,43,56,59,67,68,71,91,95,96])
+const daysBetween={32:3,33:2,92:7,98:7}
+const partnerScenes=new Set([72,73,81,82,83,84,85,86,87,88,89,90,92,98,99,100])
+// Everyday activities need no backstory. Only draw from the current scene.
+const activities={
+ kitchen:[11,12,13,14,16,18,19,20,25,69],
+ housework:[21,22,23,26,28,29],
+ leisure:[36,39,55,65,66]
+}
+const weightFor=v=>[0,0,.5,1,1.5,2][v??3]
+function life(){
+ return {last:{},paired:{},plays:{},practice:0}
+}
+function withPartner(n,text,name){
+ if(!partnerScenes.has(n))return text
+ const final=/[가-힣]$/.test(name)&&(name.charCodeAt(name.length-1)-44032)%28
+ if(n===89||n===90)return name+(final?'과':'와')+' 함께 '+text.replace(/^(민수가|유이가) /,'')
+ return text.replace(/(로빈|유이|민수)(가|이|과|와)?/,(_,who,particle)=>
+  name+(!particle?'':/[와과]/.test(particle)?final?'과':'와':final?'이':'가'))
+}
+// Inputs such as weather, trips and old possessions are supplied by the world.
+// A missing fact never grants a special event.
+function candidates(scenes,p,people,c){
+ const s=p.life, h=c.hour, day=c.minute/1440
+ const had=n=>s.last[n]!=null
+ const age=n=>day-s.last[n]
+ const morning=h>=5&&h<11, night=h>=20||h<5, out=h>=7&&h<21
+ const city=p.home.split(/[,，]/)[0].trim(), job=p.job
+ const visit=weightFor(p.visit), write=visit*weightFor(p.write)
+ const options=[]
+ function add(n,allowed,weight=1,q){
+  if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
+  const number=sceneId(n)
+  const text=withPartner(n,scenes[number],q?.name)
+  options.push({number,text,other:q?.id,weight:weight*(had(n)?1:2)})
+ }
+ for(const n of [1,2,3,4,5,9])add(n,morning)
+ add(6,night);add(7,night);add(8,morning&&c.weekend);add(10,h>=4&&h<7)
+ for(const group of c.activities??[])for(const n of activities[group])add(n,true)
+ add(15,c.activities?.includes('kitchen')&&had(14)&&age(14)>=.125&&(!had(15)||s.last[14]>s.last[15]))
+ add(17,c.baking);add(24,c.moved);add(27,c.powerBack);add(30,night&&c.rain)
+ const music={guitar:had(31)?'yes':'no',wallet:s.balance??c.wallet,price:c.price,
+  stock:c.stock,days:had(31)?age(31):Infinity,pick:c.pick,practice:c.practice,
+  ready:s.practice>=2,finished:had(34),take:s.recording,sigh:s.recording&&!had(35),
+  edited:had(35),debuted:had(71),cool:false}
+ for(const n of [31,32,33,34,35,71])add(n,true,judge(sceneId(n),music).weight*(n===71?write:1))
+ add(37,c.concert);add(38,c.karaoke)
+ add(40,c.composing&&c.titleChanges===2)
+ add(41,out&&c.afterRain)
+ for(const n of [42,43,45,46,48,61,62,64])add(n,out)
+ add(44,out&&had(43));add(47,out&&c.snow)
+ add(49,out&&['도쿄','東京','Tokyo'].includes(city))
+ add(50,out&&['런던','London'].includes(city)&&/영국|UK/.test(p.home))
+ const work=out&&!c.weekend
+ add(51,work&&job==='회사원');add(52,work&&c.remote);add(53,work&&job==='서점 직원')
+ add(54,c.exam);add(56,job&&c.payday);add(57,work&&c.meeting)
+ add(58,job==='회사원'&&night&&c.overtime);add(59,c.passed);add(60,job&&c.vacationTomorrow)
+ add(63,had(62));add(67,out&&c.photography);add(68,had(67)&&c.seasons===4)
+ add(70,!had(70)||age(70)>=1)
+ add(74,write,write);add(75,visit&&s.photoChanged);add(76,write,write)
+ add(77,visit&&c.drafts>=11&&c.sameGreeting>=10);add(78,visit&&c.selfLike)
+ add(79,write&&c.activities?.includes('kitchen'),write);add(80,visit&&c.deletedWhileReplying)
+ add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
+ add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
+ add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
+ for(const q of people){
+  if(q.id===p.id)continue
+  const t=q.life, same=p.home===q.home&&out, pair=s.paired[q.id]||{}
+  const reverse=t.paired[p.id]||{}
+  const first=t.post?.first===p.id, mine=s.post?.first===q.id
+  const social={pair:true,visible:true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
+   initiates:p.approach>3,hesitates:p.approach<3}
+  add(72,t.post,visit*weightFor(p.reply)*judge('072',social).weight,q)
+  add(73,mine&&visit&&s.post.read&&!s.post.saved,1,q)
+  add(81,same&&c.cafe,1,q);add(82,same&&!pair.loan,1,q)
+  add(83,reverse.loan?.finished&&c.friday&&!reverse.loan.discussed,1,q)
+  add(84,same,1,q)
+  add(85,first&&visit&&t.post.open&&!pair.request,1,q)
+  add(86,reverse.request?.recorded&&!reverse.request.sent,1,q)
+  add(87,same&&c.quarrel===q.id&&pair.orange==null,1,q)
+  add(88,same&&reverse.orange!=null&&c.minute-reverse.orange<=30,1,q)
+  add(89,c.call===q.id,1,q)
+  add(90,same&&(first||mine)&&!pair.met&&!reverse.met,1,q)
+  add(92,had(31)&&mine&&s.post.saved&&c.practice&&c.slump,1,q)
+  add(98,pair.request?.sent&&morning&&c.rain,1,q)
+  add(99,pair.loan?.returned&&pair.loan.diagram&&!pair.loan.found,1,q)
+  add(100,pair.greeting&&day-pair.greeting.day>=7&&pair.greeting.text===c.greeting,1,q)
+ }
+ return options
+}
+function choose(options,log,random=Math.random){
+ const recent=log.slice(0,10)
+ const available=options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+ let value=random()*available.reduce((sum,e)=>sum+e.weight,0)
+ return available.find(e=>(value-=e.weight)<0)??available.at(-1)
+}
+function applyScene(event,p,people,c){
+ const n=Number(event.number), s=p.life, day=c.minute/1440
+ const q=people.find(x=>x.id===event.other)
+ const pair=q&&(s.paired[q.id]??={}),reverse=q&&(q.life.paired[p.id]??={})
+ s.last[n]=day
+ switch(n){
+  case 34:s.recording=true;break
+  case 31:s.balance=c.wallet-c.price;break
+  case 71:s.post={open:true};break
+  case 72:q.life.post.first=p.id;break
+  case 73:s.post.saved=true;break
+  case 75:s.photoChanged=false;break
+  case 82:pair.loan={day};break
+  case 83:reverse.loan.discussed=true;break
+  case 85:pair.request={day};break
+  case 86:reverse.request.sent=true;break
+  case 87:pair.orange=c.minute;break
+  case 88:delete reverse.orange;break
+  case 90:pair.met=true;break
+  case 99:pair.loan.found=true;break
+  case 100:pair.greeting.day=day;break
+ }
+}
+// Advance supporting actions independently of visible news.
+function prepare(p,people,c){
+ const s=p.life
+ if(s.last[31]!=null&&c.practice)s.practice++
+ if(s.post?.first!=null&&p.visit!==1&&c.read)s.post.read=true
+ for(const q of people){
+  if(q===p)continue
+  if(q.life.post&&p.visit!==1&&c.listen)s.plays[q.id]=(s.plays[q.id]||0)+1
+  const pair=q.life.paired[p.id]
+  if(pair?.request&&c.practice&&c.minute/1440>pair.request.day)pair.request.recorded=true
+  if(pair?.loan&&c.read&&c.minute/1440-pair.loan.day>=1)pair.loan.finished=true
+  if(pair?.loan?.discussed&&!pair.loan.returned&&c.returnBook&&p.home===q.home){
+   pair.loan.returned=true
+   pair.loan.diagram=c.diagram
+  }
+ }
+}
+
+const epoch=Date.UTC(2026,6,6,13,14)
+const timeZones={'대한민국':'Asia/Seoul','일본':'Asia/Tokyo','영국':'Europe/London','프랑스':'Europe/Paris','중국':'Asia/Shanghai','대만':'Asia/Taipei','독일':'Europe/Berlin','뉴욕, 미국':'America/New_York','로스앤젤레스, 미국':'America/Los_Angeles','런던, 캐나다':'America/Toronto'}
+const clocks=new Map()
+function localClock(home,minute){
+ const zone=timeZones[home]||timeZones[home.split(/[,，]/)[1]?.trim()]
+ if(!zone)return null
+ if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
+ const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
+ return {weekday,time}
+}
+// Prototype only. Sample activities and weather, never invent old memories.
+function context(p,minute,random=Math.random){
+ const clock=localClock(p.home,minute)??localClock('서울, 대한민국',minute)
+ const chance=rate=>random()<rate
+ const hour=Number(clock.time.slice(0,2)),day=Math.floor(minute/1440)
+ const rain=day%5===2
+ const activities=['leisure','housework']
+ if(hour>=6&&hour<23||chance(.25))activities.push('kitchen')
+ return {minute,hour,activities,weekend:['Sat','Sun'].includes(clock.weekday),friday:clock.weekday==='Fri',
+  rain,afterRain:day%5===3,baking:chance(.2),concert:chance(.06),karaoke:chance(.08),
+  practice:chance(.6),slump:chance(.3),pick:chance(.15),photography:p.hobbies?.includes('사진'),
+  read:chance(.6),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
+  exam:p.education?.includes('재학')&&chance(.25),payday:day===19,
+  meeting:p.job==='회사원'&&chance(.4),overtime:chance(.2),vacationTomorrow:day===24,
+  ...p.resources}
+}
+
 scenery($('canvas'))
 const icons={
  home:'M1 8h2V6h2V4h2V2h2v2h2v2h2v2h2v2h-2v5H9v-4H7v4H3v-5H1z',
@@ -900,7 +1089,7 @@ const samples=[
  ['Oliver Park','뉴욕, 미국','책의 마지막 장을 읽으려고 한 정거장 더 갔습니다.','지하철에서 책을 읽습니다.']
 ]
 // Each post owns its comments. Personal notes stay on the profile.
-const threads=[
+const examplesBoard=[
  [1,'평소에 여기 빵 올리시는 분 오늘 쉬시나요?','오늘도 빵 사진 보고 점심 먹으려고 했는데요.',[[3,'오늘 월요일인데요. 그 집 월요일에 쉬어요.'],[1,'아. 그럼 저도 이제 밥 먹을게요.']]],
  [2,'소리 작게 해 주세요','처음부터 끝까지 한 번도 안 틀리고 쳤어요. 맨 끝에 한숨은 못 잘랐어요.',[[1,'끝나고 한 번 더 들었어요.']]],
  [3,'냉장고에 이름 쓸 때 무슨 펜 쓰세요?','물기가 있어서 자꾸 지워져요.',[[0,'저는 마스킹 테이프에 써서 붙여요.']]],
@@ -908,6 +1097,18 @@ const threads=[
  [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'내일도 올려 주시나요?']]],
  [0,'오늘은 집에서 구웠어요','여섯 장 중에 이게 제일 잘 나왔습니다.',[]]
 ]
+// Minutes from July 6, 22:14 KST. Preserve original registration times on redraw.
+const sampleTimes=[[-12,-8,-4],[-76*1440-50,-76*1440-41],[-85,-78],[-120],[-1440],[1]]
+examplesBoard.forEach((entry,i)=>{
+ entry[4]=sampleTimes[i][0]
+ entry[3].forEach((comment,j)=>comment.push(sampleTimes[i][j+1]))
+})
+function stamp(minute){
+ const date=new Date(epoch+minute*60000)
+ const kst=new Date(date.getTime()+9*3600000).toISOString()
+ return `<time class="stamp" datetime="${date.toISOString()}" title="한국 시각">${kst.slice(5,10).replace('-','/')} ${kst.slice(11,16)}</time>`
+}
+const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute)}</div>`
 const changes=[
  [0,'오늘 구운 빵 사진을 자유게시판에 올렸습니다.'],
  [1,'빈 도시락을 닫고 나서야 빵 사진을 발견했습니다.'],
@@ -917,9 +1118,21 @@ const changes=[
 ]
 const cast=samples.map(([name,home,action,bio],id)=>({name,home,action,bio,photo:portrait(id),id}))
 function createWorld(people){
- return {people,tick:0,log:people.map((p,i)=>({id:p.id,text:p.action,at:-i*3}))}
+ return {people,threads:people.length?examplesBoard:[],tick:0,log:people.map((p,i)=>({id:p.id,text:p.action,at:-i*3}))}
 }
+const dailyScenes={"100":"로빈과의 지난 대화를 올려 봤습니다. 그때도 같은 안부를 물었습니다.","001":"베개를 뒤집고 차가운 쪽에 뺨을 댔습니다.","002":"거울에 낀 김을 눈높이만큼만 닦았습니다.","003":"오늘 입을 양말을 발로 집었습니다.","004":"알람 이름을 ‘택시비’로 바꿨습니다.","005":"치약을 끝까지 짜려고 칫솔 손잡이로 밀었습니다.","006":"내일 아침에 먹을 빵을 생각하며 잠들었습니다.","007":"잠결에 들은 멜로디를 흥얼거려 녹음했습니다.","008":"눈을 뜬 채로 한 시간째 늦잠을 자고 있습니다.","009":"꿈에서 배운 요리법을 적었습니다. 재료에 계단이 들어갑니다.","010":"커튼 틈으로 날이 밝는 걸 끝까지 지켜봤습니다.","011":"달걀말이의 양 끝을 요리사의 몫으로 정했습니다.","012":"복숭아를 싱크대 앞에 서서 먹었습니다.","013":"마늘 한 쪽이라는 문장을 읽고 여섯 쪽을 다졌습니다.","014":"얼음 틀에 남은 커피를 부었습니다.","015":"우유에 커피 얼음을 띄웠습니다. 한참을 기다려야 했습니다.","016":"방울토마토로 반찬이 굴러다니는 걸 막았습니다.","017":"처음 구운 빵의 단면을 사진으로 남겼습니다.","018":"간을 보다 밥을 한 공기 먹었습니다.","019":"잼병에 우유를 붓고 뚜껑을 닫아 흔들었습니다.","020":"냉장고 안을 찍었습니다. 조명이 꽤 잘 나왔습니다.","021":"소파를 밀었습니다. 잃어버린 동전으로 커피를 사도 되겠습니다.","022":"혼자 남은 양말끼리 짝을 지어 줬습니다.","023":"책을 색깔순으로 꽂았습니다. 찾는 데는 시간이 좀 걸립니다.","024":"새집에서 제일 먼저 시계부터 걸었습니다.","025":"물에 불려 둔 냄비에 물을 더 부었습니다.","026":"새잎의 길이를 자로 쟀습니다.","027":"집 안의 시계를 전부 맞췄습니다. 전자레인지만 내일입니다.","028":"튼튼한 상자를 보관할 상자를 찾고 있습니다.","029":"셔츠에 다른 색 단추를 달았습니다.","030":"창틀에 떨어지는 빗소리에 맞춰 책상을 두드렸습니다.","031":"중고 기타를 샀습니다. 케이스에 낯선 밴드의 스티커가 붙어 있습니다.","032":"기타 안에 빠진 피크를 꺼내려고 한참 흔들었습니다.","033":"손끝에 생긴 줄 자국을 엄지로 문질렀습니다.","034":"처음으로 한 곡을 끝까지 쳤습니다. 곡이 끝난 뒤에도 한동안 자세를 풀지 않았습니다.","035":"녹음 끝에 들어간 자기 한숨을 잘라냈습니다.","036":"오른쪽 이어폰을 빼고 숨은 화음을 찾았습니다.","037":"공연 표를 휴대폰 케이스 안쪽에 넣었습니다.","038":"반주가 시작되자 생각보다 높은 노래라는 걸 깨달았습니다.","039":"신청곡이 나오자 볼륨을 올리려다 꺼 버렸습니다.","040":"곡 제목부터 정했습니다. 벌써 세 번째 제목입니다.","041":"물웅덩이에 비친 간판을 거꾸로 읽었습니다.","042":"창문에 비친 자기 뒤로 역 이름을 확인했습니다.","043":"처음 보는 골목으로 들어갔다가 늘 가던 빵집 옆문을 발견했습니다.","044":"빵집 옆문으로 나와 신호등 두 개를 건너뛰었습니다.","045":"다리 위에서 종이배가 반대편으로 나오길 기다렸습니다.","046":"하차 버튼을 누르려다 이미 켜진 불을 살짝 만졌습니다.","047":"눈 위에 찍힌 새 발자국을 따라 걸었습니다.","048":"자전거 바구니에 떨어진 꽃잎을 태운 채 출발했습니다.","049":"야마노테선을 한 바퀴 돌아 제자리로 왔습니다.","050":"이층 버스 맨 앞자리에 앉아 잠깐 운전하는 시늉을 했습니다.","051":"새 수첩 첫 장을 비워 두고 두 번째 장부터 썼습니다.","052":"출근하는 기분을 내려고 동네를 한 바퀴 돌고 돌아왔습니다.","053":"책갈피로 쓰인 기차표를 분실물 봉투에 넣었습니다.","054":"공부 계획표에 계획표 만든 시간도 포함했습니다.","055":"외국어로 혼잣말을 하다가 대답할 단어를 찾아봤습니다.","056":"첫 월급 명세서를 반듯하게 접어 서랍에 넣었습니다.","057":"손을 들어 발언을 신청했습니다. 화면에는 손목까지만 나왔습니다.","058":"사무실 조명이 꺼질 때마다 양팔을 휘저었습니다.","059":"합격자 명단에서 자기 이름을 손가락으로 짚고 다시 읽었습니다.","060":"퇴근 인사를 평소보다 한 옥타브 높게 했습니다.","061":"시필용 종이에 오늘 날짜를 열두 번 썼습니다.","062":"헌책 사이에서 바다 사진 한 장을 발견했습니다.","063":"지도에서 사진 속 등대와 닮은 곳에 표시를 남겼습니다.","064":"양쪽 손목 중 어디가 더 마음에 드는지 잊었습니다.","065":"목도리를 뜨다 말고 지금 길이로 쓸 방법을 고민했습니다.","066":"엔딩 크레디트에서 자기와 같은 성을 찾았습니다.","067":"같은 벤치를 계절마다 한 번씩 찍기로 했습니다.","068":"네 장을 나란히 놓고 벤치가 한 번 바뀐 걸 알아챘습니다.","069":"찻잎이 펴지는 동안 컵 옆에 턱을 괴었습니다.","070":"마지막 한 조각을 끼우는 일을 내일로 미뤘습니다.","071":"게시판에 첫 연주를 올렸습니다. 제목은 ‘소리 작게 해 주세요’입니다.","072":"유이의 연주에 댓글을 달았습니다. “끝나고 한 번 더 들었어요.”","073":"로빈의 댓글을 캡처했습니다.","074":"질문을 쓰다 답을 알아냈습니다. 해결 방법까지 적어 올렸습니다.","075":"새 사진이 작게 보일 때 어떤지 보려고 옛 댓글을 찾았습니다.","076":"붕어빵을 어디부터 먹는지 투표를 열었습니다. 지느러미도 후보입니다.","077":"초안 열한 개를 발견했습니다. 열 개가 같은 인사말로 시작합니다.","078":"자기 글을 추천한 사람이 누군지 궁금해하다가 직접 눌렀던 기억이 났습니다.","079":"숟가락에 비친 얼굴을 가리고 음식 사진을 올렸습니다.","080":"갈 곳을 잃은 답글을 메모장에 붙여 넣었습니다.","081":"유이의 커피에 넣을 시럽을 따로 챙겼습니다.","082":"민수에게 책을 빌려주며 결말 얘기는 금요일부터 해 달라고 했습니다.","083":"유이에게 “이제 말해도 돼?”라고 보냈습니다.","084":"민수의 풀린 신발 끈을 보고 자기 걸음도 늦췄습니다.","085":"유이에게 비 오는 날 들을 곡을 부탁했습니다.","086":"로빈에게 게시판에 올리기 전의 연주를 먼저 들려줬습니다.","087":"로빈 쪽으로 귤 한 개를 굴려 보냈습니다.","088":"귤을 까서 반을 민수 앞에 놓았습니다.","089":"민수가 서로 먼저 끊으라고 한 뒤 나란히 조용해졌습니다.","090":"유이가 서로를 게시판 별명으로 불렀습니다.","091":"처음 기타를 샀을 때 붙어 있던 스티커의 밴드를 찾아 들었습니다.","092":"예전에 저장한 로빈의 댓글을 다시 읽었습니다.","093":"옛 월급 명세서 뒷면에 적힌 장보기 목록을 발견했습니다.","094":"배송지 목록에서 예전 집 주소를 한참 바라봤습니다.","095":"희미해진 공연 표의 날짜를 연필로 덧썼습니다.","096":"잠결에 녹음한 멜로디를 새 곡의 첫 소절로 썼습니다.","097":"사진 찍던 날의 날씨보다 점심 메뉴를 먼저 떠올렸습니다.","098":"비 오는 아침에 유이가 보내 준 곡을 틀었습니다.","099":"돌려받은 책을 펴자 민수가 그린 인물 관계도가 떨어졌습니다."}
+cast.forEach((p,i)=>{
+ p.life=life()
+ p.job=['제과점 직원','서점 직원',null,'회사원'][i]
+})
+// The example performance and its first reply predate the opening scene.
+Object.assign(cast[2].life.last,{31:-94,34:-77,35:-76,71:-76,73:-76})
+cast[2].life.post={index:1,first:1,read:true,saved:true,open:true}
 const worlds=[createWorld(cast),createWorld([])]
+// Earlier demo activity, kept separate from each person's current action.
+for(const [id,number] of [[0,'019'],[1,'016'],[2,'036'],[3,'025'],[4,'020'],[0,'012'],[1,'011']]){
+ worlds[0].log.push({id,text:dailyScenes[number],at:-3*worlds[0].log.length})
+}
 let world=worlds[0],paused=false,stack=[],view='home',editing=null
 const page=$('#page'), dialog=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -928,11 +1141,8 @@ const person=id=>world.people[id]
 const link=(to,label,css='plain')=>`<button class="${css}" data-to="${to}">${label}</button>`
 const author=id=>link('person/'+id,esc(person(id).name),'author')
 const avatar=p=>link('person/'+p.id,p.photo?`<img class="${p.photo.startsWith('data:')?'pixel':''}" alt="${esc(p.name)}" src="${esc(p.photo)}">`:esc(Array.from(p.name)[0]),'avatar')
-const zones={'대한민국':'Asia/Seoul','일본':'Asia/Tokyo','영국':'Europe/London','프랑스':'Europe/Paris','중국':'Asia/Shanghai','대만':'Asia/Taipei','독일':'Europe/Berlin','뉴욕, 미국':'America/New_York','로스앤젤레스, 미국':'America/Los_Angeles','런던, 캐나다':'America/Toronto'}
 function local(p,t=world.tick){
- const zone=zones[p.home]||zones[p.home.split(/[,，]/)[1]?.trim()]
- if(!zone)return ''
- return new Date(Date.UTC(2026,6,6,13,14+t)).toLocaleTimeString('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit'})
+ return localClock(p.home,t)?.time??''
 }
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
 function row(p,event){
@@ -943,6 +1153,10 @@ const add=()=>link('new','＋ 사람 등록')
 const roster=()=>heading('people','사람들 · '+world.people.length,add())+world.people.map(p=>row(p)).join('')
 const historyRows=(events)=>events.map(e=>row(person(e.id),e)).join('')
 let query=''
+function newsRow(event){
+ const p=person(event.id), t=local(p,event.at), age=world.tick-event.at
+ return `<div class="item news"><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
+}
 function directoryRows(){
  const matches=world.people.filter(p=>(p.name+' '+p.home).toLowerCase().includes(query.trim().toLowerCase()))
  return matches.map(p=>`<div class="item entry">
@@ -960,23 +1174,29 @@ page.addEventListener('input',e=>{
  query=e.target.value
  $('#results').innerHTML=directoryRows()
 })
+function visiblePosts(){
+ return world.threads.map((entry,i)=>i).filter(i=>world.threads[i][4]<=world.tick)
+  .sort((a,b)=>world.threads[b][4]-world.threads[a][4])
+}
 function board(){
- const ids=isDemo()?[...(world.tick?[5]:[]),0,1,2,3,4]:[]
+ const ids=visiblePosts()
  return heading('board','자유게시판',view==='home'?link('board','전체 보기 ›'):'')+
- (ids.map(i=>{
-  const [id,title,,comments]=threads[i]
-  return `<div class="post">${link('post/'+i,title+(comments.length?' <span class="count">['+comments.length+']</span>':''),'story')}${author(id)}</div>`
+ ((view==='home'?ids.slice(0,6):ids).map(i=>{
+  const [id,title,,comments,at]=world.threads[i]
+  return `<div class="post">${link('post/'+i,esc(title)+(comments.length?' <span class="count">['+comments.length+']</span>':''),'story')}${byline(id,at)}</div>`
  }).join('')||'<article>아직 올라온 글이 없습니다.</article>')
 }
 function recent(){
- if(!isDemo())return ''
- const [id,text]=threads[0][3].at(-1)
- return `<div class="letter">${icon('mail')}최근 댓글<p>${author(id)}　${text}</p>${link('post/0','앞 이야기 읽기 →','back')}</div>`
+ const latest=visiblePosts().filter(i=>world.threads[i][3].length)
+  .sort((a,b)=>world.threads[b][3].at(-1)[2]-world.threads[a][3].at(-1)[2])[0]
+ if(latest==null)return ''
+ const [id,text,at]=world.threads[latest][3].at(-1)
+ return `<div class="letter">${icon('mail')}최근 댓글${byline(id,at)}<p>${esc(text)}</p>${link('post/'+latest,'앞 이야기 읽기 →','back')}</div>`
 }
 function thread(i){
- const [id,title,body,comments]=threads[i]
- return heading('board','자유게시판')+`<article><h2>${title}</h2>${author(id)}<p>${body}</p></article>`+
- heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text])=>`<div class="item">${avatar(person(id))}<div>${author(id)}<p>${text}</p></div></div>`).join('')
+ const [id,title,body,comments,at]=world.threads[i]
+ return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p></article>`+
+ heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text,time])=>`<div class="item">${avatar(person(id))}<div>${byline(id,time)}<p>${esc(text)}</p></div></div>`).join('')
 }
 function profileView(p){
  let memory='',record=''
@@ -987,7 +1207,8 @@ function profileView(p){
   record='4월 21일　'+author(2)+' 님의 연주에 처음 댓글을 남겼습니다.'
   memory='비 오는 날이면 그날 들었던 기타 소리가 생각납니다.'
  }
- const written=isDemo()?threads.map(([id,title],i)=>id===p.id&&(i!==5||world.tick)?'<p>'+link('post/'+i,title,'back')+'</p>':'').join(''):''
+ const written=visiblePosts().filter(i=>world.threads[i][0]===p.id)
+  .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4])+'</p>').join('')
  return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
  '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
@@ -1007,7 +1228,7 @@ function screen(){
   case 'board':return columns(board()+recent(),roster())
   case 'history':return heading('history','지난 소식', '최근 '+world.log.length+'건')+historyRows(world.log)
   default:
-   return columns(heading('history','최근 소식',add())+historyRows(world.log.slice(0,7)),board()+recent())
+   return columns(heading('history','최근 소식',add())+world.log.slice(0,12).map(newsRow).join(''),board()+recent())
  }
 }
 function renderPage(){
@@ -1043,7 +1264,7 @@ $('main').onclick=e=>{
 $('#world').onclick=()=>{world=worlds[+isDemo()];go('home',true)}
 $('#pause').onclick=()=>{paused=!paused;clock()}
 function recordAction(p){
- world.log.unshift({id:p.id,text:p.action,at:world.tick})
+ world.log.unshift({id:p.id,text:p.action,at:world.tick,number:p.scene})
  if(world.log.length>100)world.log.pop()
 }
 function advance(){
@@ -1055,11 +1276,32 @@ function advance(){
  person(id).action=text
  recordAction(person(id))
 }
+function publish(p,entry){
+  const titles={'071':'소리 작게 해 주세요','074':'해결 방법을 찾았습니다','076':'붕어빵, 어디부터 드세요?','079':'오늘 먹은 음식입니다'}
+  if(titles[entry.number]){
+   const body={'071':'처음 올리는 연주입니다.','074':'질문을 적다가 답을 찾았습니다.','076':'머리, 꼬리, 지느러미 중에서 골라 주세요.','079':'숟가락에 비친 얼굴은 가렸습니다.'}
+   const index=world.threads.push([p.id,titles[entry.number],body[entry.number],[],world.tick])-1
+   if(entry.number==='071')p.life.post.index=index
+  }
+  if(entry.number==='072'){
+   const target=person(entry.other).life.post.index
+   world.threads[target][3].push([p.id,'끝나고 한 번 더 들었어요.',world.tick])
+  }
+}
 function nextAction(p){
- const choices=evening({...p,today:'7-6'},post).filter(e=>!['post','browse','006'].includes(e.id)&&!e.text.endsWith(p.action))
- let r=Math.random()*choices.reduce((s,e)=>s+e.weight,0)
- const entry=choices.find(e=>(r-=e.weight)<=0)||choices[0]
- return entry.text.slice(p.name.length).replace(/^(이|가| · )?\s*/,'')
+ const c=context(p,world.tick)
+ prepare(p,world.people,c)
+ const choices=candidates(dailyScenes,p,world.people,c)
+ const personal=evening({...p,today:'7-6'},post)
+  .filter(e=>!/^\d+$/.test(e.id)&&!['post','browse'].includes(e.id))
+  .map(e=>({weight:e.weight,text:e.text.slice(p.name.length).replace(/^(이|가| · )?\s*/,'')}))
+ const entry=choose(choices.concat(personal),world.log)
+ p.scene=entry.number
+ if(entry.number){
+  applyScene(entry,p,world.people,c)
+  publish(p,entry)
+ }
+ return entry.text
 }
 $('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
 setInterval(()=>{if(!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
@@ -1086,10 +1328,11 @@ form.onsubmit=e=>{
  const p={...Object.fromEntries(new FormData(form)),...profile(),photo}
  p.today='7-6'
  if(editing){
-  if(editing.photo!==photo)URL.revokeObjectURL(editing.photo)
+  if(editing.photo!==photo){editing.life.photoChanged=true;URL.revokeObjectURL(editing.photo)}
   Object.assign(editing,p)
  }else{
-  editing={...p,id:world.people.length,action:nextAction(p)}
+  editing={...p,id:world.people.length,life:life()}
+  editing.action=nextAction(editing)
   world.people.push(editing)
   recordAction(editing)
  }

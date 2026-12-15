@@ -1,0 +1,180 @@
+import {judge} from '../phase1/rules.mjs'
+
+// Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
+export function parseScenes(source){
+ const scenes={}
+ for(const line of source.split('\n')){
+  const [,id,,sentence]=line.split('|').map(s=>s.trim())
+  if(!/^\d{3}$/.test(id))continue
+  const text=sentence.replace(/^(유이가|민수가|로빈이|유이와|로빈과) /,'')
+  if(!text||text===sentence||scenes[id])throw Error('원고 확인 '+id)
+  scenes[id]=text
+ }
+ for(let n=1;n<=100;n++)if(!scenes[sceneId(n)])throw Error('원고 누락 '+n)
+ if(Object.keys(scenes).length!==100)throw Error('원고 수 확인')
+ return scenes
+}
+const sceneId=n=>String(n).padStart(3,'0')
+const once=new Set([17,24,31,34,35,43,56,59,67,68,71,91,95,96])
+const daysBetween={32:3,33:2,92:7,98:7}
+const partnerScenes=new Set([72,73,81,82,83,84,85,86,87,88,89,90,92,98,99,100])
+// Everyday activities need no backstory. Only draw from the current scene.
+const activities={
+ kitchen:[11,12,13,14,16,18,19,20,25,69],
+ housework:[21,22,23,26,28,29],
+ leisure:[36,39,55,65,66]
+}
+const weightFor=v=>[0,0,.5,1,1.5,2][v??3]
+export function life(){
+ return {last:{},paired:{},plays:{},practice:0}
+}
+function withPartner(n,text,name){
+ if(!partnerScenes.has(n))return text
+ const final=/[가-힣]$/.test(name)&&(name.charCodeAt(name.length-1)-44032)%28
+ if(n===89||n===90)return name+(final?'과':'와')+' 함께 '+text.replace(/^(민수가|유이가) /,'')
+ return text.replace(/(로빈|유이|민수)(가|이|과|와)?/,(_,who,particle)=>
+  name+(!particle?'':/[와과]/.test(particle)?final?'과':'와':final?'이':'가'))
+}
+// Inputs such as weather, trips and old possessions are supplied by the world.
+// A missing fact never grants a special event.
+export function candidates(scenes,p,people,c){
+ const s=p.life, h=c.hour, day=c.minute/1440
+ const had=n=>s.last[n]!=null
+ const age=n=>day-s.last[n]
+ const morning=h>=5&&h<11, night=h>=20||h<5, out=h>=7&&h<21
+ const city=p.home.split(/[,，]/)[0].trim(), job=p.job
+ const visit=weightFor(p.visit), write=visit*weightFor(p.write)
+ const options=[]
+ function add(n,allowed,weight=1,q){
+  if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
+  const number=sceneId(n)
+  const text=withPartner(n,scenes[number],q?.name)
+  options.push({number,text,other:q?.id,weight:weight*(had(n)?1:2)})
+ }
+ for(const n of [1,2,3,4,5,9])add(n,morning)
+ add(6,night);add(7,night);add(8,morning&&c.weekend);add(10,h>=4&&h<7)
+ for(const group of c.activities??[])for(const n of activities[group])add(n,true)
+ add(15,c.activities?.includes('kitchen')&&had(14)&&age(14)>=.125&&(!had(15)||s.last[14]>s.last[15]))
+ add(17,c.baking);add(24,c.moved);add(27,c.powerBack);add(30,night&&c.rain)
+ const music={guitar:had(31)?'yes':'no',wallet:s.balance??c.wallet,price:c.price,
+  stock:c.stock,days:had(31)?age(31):Infinity,pick:c.pick,practice:c.practice,
+  ready:s.practice>=2,finished:had(34),take:s.recording,sigh:s.recording&&!had(35),
+  edited:had(35),debuted:had(71),cool:false}
+ for(const n of [31,32,33,34,35,71])add(n,true,judge(sceneId(n),music).weight*(n===71?write:1))
+ add(37,c.concert);add(38,c.karaoke)
+ add(40,c.composing&&c.titleChanges===2)
+ add(41,out&&c.afterRain)
+ for(const n of [42,43,45,46,48,61,62,64])add(n,out)
+ add(44,out&&had(43));add(47,out&&c.snow)
+ add(49,out&&['도쿄','東京','Tokyo'].includes(city))
+ add(50,out&&['런던','London'].includes(city)&&/영국|UK/.test(p.home))
+ const work=out&&!c.weekend
+ add(51,work&&job==='회사원');add(52,work&&c.remote);add(53,work&&job==='서점 직원')
+ add(54,c.exam);add(56,job&&c.payday);add(57,work&&c.meeting)
+ add(58,job==='회사원'&&night&&c.overtime);add(59,c.passed);add(60,job&&c.vacationTomorrow)
+ add(63,had(62));add(67,out&&c.photography);add(68,had(67)&&c.seasons===4)
+ add(70,!had(70)||age(70)>=1)
+ add(74,write,write);add(75,visit&&s.photoChanged);add(76,write,write)
+ add(77,visit&&c.drafts>=11&&c.sameGreeting>=10);add(78,visit&&c.selfLike)
+ add(79,write&&c.activities?.includes('kitchen'),write);add(80,visit&&c.deletedWhileReplying)
+ add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
+ add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
+ add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
+ for(const q of people){
+  if(q.id===p.id)continue
+  const t=q.life, same=p.home===q.home&&out, pair=s.paired[q.id]||{}
+  const reverse=t.paired[p.id]||{}
+  const first=t.post?.first===p.id, mine=s.post?.first===q.id
+  const social={pair:true,visible:true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
+   initiates:p.approach>3,hesitates:p.approach<3}
+  add(72,t.post,visit*weightFor(p.reply)*judge('072',social).weight,q)
+  add(73,mine&&visit&&s.post.read&&!s.post.saved,1,q)
+  add(81,same&&c.cafe,1,q);add(82,same&&!pair.loan,1,q)
+  add(83,reverse.loan?.finished&&c.friday&&!reverse.loan.discussed,1,q)
+  add(84,same,1,q)
+  add(85,first&&visit&&t.post.open&&!pair.request,1,q)
+  add(86,reverse.request?.recorded&&!reverse.request.sent,1,q)
+  add(87,same&&c.quarrel===q.id&&pair.orange==null,1,q)
+  add(88,same&&reverse.orange!=null&&c.minute-reverse.orange<=30,1,q)
+  add(89,c.call===q.id,1,q)
+  add(90,same&&(first||mine)&&!pair.met&&!reverse.met,1,q)
+  add(92,had(31)&&mine&&s.post.saved&&c.practice&&c.slump,1,q)
+  add(98,pair.request?.sent&&morning&&c.rain,1,q)
+  add(99,pair.loan?.returned&&pair.loan.diagram&&!pair.loan.found,1,q)
+  add(100,pair.greeting&&day-pair.greeting.day>=7&&pair.greeting.text===c.greeting,1,q)
+ }
+ return options
+}
+export function choose(options,log,random=Math.random){
+ const recent=log.slice(0,10)
+ const available=options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+ let value=random()*available.reduce((sum,e)=>sum+e.weight,0)
+ return available.find(e=>(value-=e.weight)<0)??available.at(-1)
+}
+export function applyScene(event,p,people,c){
+ const n=Number(event.number), s=p.life, day=c.minute/1440
+ const q=people.find(x=>x.id===event.other)
+ const pair=q&&(s.paired[q.id]??={}),reverse=q&&(q.life.paired[p.id]??={})
+ s.last[n]=day
+ switch(n){
+  case 34:s.recording=true;break
+  case 31:s.balance=c.wallet-c.price;break
+  case 71:s.post={open:true};break
+  case 72:q.life.post.first=p.id;break
+  case 73:s.post.saved=true;break
+  case 75:s.photoChanged=false;break
+  case 82:pair.loan={day};break
+  case 83:reverse.loan.discussed=true;break
+  case 85:pair.request={day};break
+  case 86:reverse.request.sent=true;break
+  case 87:pair.orange=c.minute;break
+  case 88:delete reverse.orange;break
+  case 90:pair.met=true;break
+  case 99:pair.loan.found=true;break
+  case 100:pair.greeting.day=day;break
+ }
+}
+// Advance supporting actions independently of visible news.
+export function prepare(p,people,c){
+ const s=p.life
+ if(s.last[31]!=null&&c.practice)s.practice++
+ if(s.post?.first!=null&&p.visit!==1&&c.read)s.post.read=true
+ for(const q of people){
+  if(q===p)continue
+  if(q.life.post&&p.visit!==1&&c.listen)s.plays[q.id]=(s.plays[q.id]||0)+1
+  const pair=q.life.paired[p.id]
+  if(pair?.request&&c.practice&&c.minute/1440>pair.request.day)pair.request.recorded=true
+  if(pair?.loan&&c.read&&c.minute/1440-pair.loan.day>=1)pair.loan.finished=true
+  if(pair?.loan?.discussed&&!pair.loan.returned&&c.returnBook&&p.home===q.home){
+   pair.loan.returned=true
+   pair.loan.diagram=c.diagram
+  }
+ }
+}
+
+export const epoch=Date.UTC(2026,6,6,13,14)
+const timeZones={'대한민국':'Asia/Seoul','일본':'Asia/Tokyo','영국':'Europe/London','프랑스':'Europe/Paris','중국':'Asia/Shanghai','대만':'Asia/Taipei','독일':'Europe/Berlin','뉴욕, 미국':'America/New_York','로스앤젤레스, 미국':'America/Los_Angeles','런던, 캐나다':'America/Toronto'}
+const clocks=new Map()
+export function localClock(home,minute){
+ const zone=timeZones[home]||timeZones[home.split(/[,，]/)[1]?.trim()]
+ if(!zone)return null
+ if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
+ const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
+ return {weekday,time}
+}
+// Prototype only. Sample activities and weather, never invent old memories.
+export function context(p,minute,random=Math.random){
+ const clock=localClock(p.home,minute)??localClock('서울, 대한민국',minute)
+ const chance=rate=>random()<rate
+ const hour=Number(clock.time.slice(0,2)),day=Math.floor(minute/1440)
+ const rain=day%5===2
+ const activities=['leisure','housework']
+ if(hour>=6&&hour<23||chance(.25))activities.push('kitchen')
+ return {minute,hour,activities,weekend:['Sat','Sun'].includes(clock.weekday),friday:clock.weekday==='Fri',
+  rain,afterRain:day%5===3,baking:chance(.2),concert:chance(.06),karaoke:chance(.08),
+  practice:chance(.6),slump:chance(.3),pick:chance(.15),photography:p.hobbies?.includes('사진'),
+  read:chance(.6),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
+  exam:p.education?.includes('재학')&&chance(.25),payday:day===19,
+  meeting:p.job==='회사원'&&chance(.4),overtime:chance(.2),vacationTomorrow:day===24,
+  ...p.resources}
+}
