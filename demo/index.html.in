@@ -7,6 +7,8 @@
 <style>
 body{--ink:#283e55;--accent:#81532d;--line:#d6c8ac;--paper:#fffefa;--tint:#faf1de;
 background:linear-gradient(#669dc515 1px,transparent 1px),linear-gradient(90deg,#669dc515 1px,transparent 1px),#fbf4e4;background-size:16px 16px}
+/* Keep injected preview themes from overriding the chosen face on individual elements. */
+#nm-game, #nm-game *{font-family:var(--game-font,NMGalmuri11),sans-serif!important}
 main{width:min(1100px,96%);margin:18px auto}
 #shell,dialog{background:var(--paper);border:2px solid var(--accent);box-shadow:4px 4px #43658b33}
 .line,nav,.actions,.item,.meta,.bottom{display:flex;align-items:center;gap:10px}
@@ -84,7 +86,7 @@ dialog .photo{max-width:100px}
  .line{flex-wrap:wrap}
 }
 </style>
-<body>
+<body id="nm-game">
 <main>
 <div class="bottom"><label>글꼴 <select id="font"><option value="Galmuri">갈무리 11</option><option value="Mona">모나 (설치 시)</option><option value="sans-serif">기본 고딕</option></select></label>
 <button id="world">첫 방문 체험</button>
@@ -95,7 +97,7 @@ dialog .photo{max-width:100px}
 <div id="page" tabindex="-1"></div>
 <footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
 </div>
-<div class="bottom"><span>새로고침하면 초기화됩니다.</span><span id="fontInfo"></span></div>
+<div class="bottom"><span>새로고침하면 초기화됩니다.</span><span id="fontInfo" role="status"></span></div>
 </main>
 <dialog aria-labelledby="editorTitle">
 <header><b id="editorTitle">인명부</b><button id="cancel">닫기 ×</button></header>

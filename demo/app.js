@@ -213,20 +213,37 @@ form.onsubmit=e=>{
  else if(view==='person/'+editing.id)renderPage()
  else go('home',true)
 }
-$('#font').onchange=async e=>{
- const value=e.target.value
- let family=value,msg='메뉴와 본문 · '+e.target.selectedOptions[0].text
- if(value==='Mona'){
-  try{
-   const face=await new FontFace('LocalMona','local("Mona"), local("모나")').load()
-   document.fonts.add(face)
-   family='LocalMona'
-  }catch{family='Galmuri';msg='모나 미설치 · 갈무리 11로 표시 중'}
- }
- if($('#font').value===value){
-  document.body.style.fontFamily=family+',sans-serif'
-  $('#fontInfo').textContent=msg
- }
+async function loadFace(name,source){
+ try{
+  const face=await new FontFace(name,source).load()
+  document.fonts.add(face)
+  return name
+ }catch{return null}
 }
-$('#font').dispatchEvent(new Event('change'))
+const galmuri=loadFace('NMGalmuri11',Uint8Array.from(atob('GALMURI_DATA'),c=>c.charCodeAt(0)))
+let mona
+async function applyFont(){
+ const choice=$('#font').value
+ let family='sans-serif',notice=''
+ if(choice==='Mona'){
+  mona??=loadFace('NMLocalMona','local("Mona"), local("모나")')
+  family=await mona
+  if(!family)notice='모나를 찾지 못했습니다.'
+ }
+ if(choice==='Galmuri'||!family)family=await galmuri
+ if($('#font').value!==choice)return
+ if(!family){
+  family='sans-serif'
+  notice='내장 글꼴을 읽지 못해 기본 고딕을 사용합니다.'
+ }
+ document.body.style.setProperty('--game-font',family)
+ if(notice)$('#font').value=family==='NMGalmuri11'?'Galmuri':'sans-serif'
+ const targets=document.querySelectorAll('h1, nav button, .item p, .story')
+ if([...targets].some(el=>!getComputedStyle(el).fontFamily.startsWith(family))){
+  notice='미리보기에서 글꼴 설정이 바뀌었습니다. 브라우저에서 열어 주세요.'
+ }
+ $('#fontInfo').textContent=notice
+}
+$('#font').onchange=applyFont
 renderPage()
+applyFont()
