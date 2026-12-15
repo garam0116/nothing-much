@@ -6,9 +6,9 @@
 
 [최신 기획안](game-plan.md) · [생활 소식 1집](daily-events-001.md)
 
-[프로필에 따라 달라지는 세 가지 저녁](phase1/preview.html) · [변수 사전](phase1/variables.md) · [사건 12건과 누락 조건](phase1/events.md)
+[인명부형 프로필 등록창](phase1/preview.html) · [변수 사전](phase1/variables.md) · [사건 12건과 누락 조건](phase1/events.md)
 
-세 가지 저녁은 사건 판정 실험입니다. 게임 홈의 디자인 기준은 기획안 1~2절에 있습니다. 시안은 `phase1/preview.html`을 내려받아 브라우저에서 연다. 별도 설치 없이 동작한다. 저장소 루트에서 `node phase1/check.mjs`로 판정과 원문을 확인할 수 있다.
+인명부에서 성격과 취미를 체크하면 생활 소식 예시가 바뀝니다. ‘내 초안’을 선택하면 빈칸부터 시작합니다. ‘소식이 달라지는 이유’를 펼치면 비 오는 저녁의 사건 판정을 확인할 수 있습니다. 사진과 입력은 새로고침하면 사라집니다. 게임 홈의 디자인 기준은 기획안 1~2절에 있습니다. 시안은 `phase1/preview.html`을 내려받아 브라우저에서 연다. 별도 설치 없이 동작한다. 저장소 루트에서 `node phase1/check.mjs`로 판정과 원문을 확인할 수 있다.
 
 현재는 1단계 기획 검증을 마쳤다. 모바일과 데스크톱에서 같은 인물들의 일상을 이어서 관찰하는 웹 게임을 만든다.
 
@@ -19,3 +19,5 @@
 원고와 기획안을 함께 보관한다. 실제 사용자 사진, 계정 정보, 비밀키는 저장소에 넣지 않는다.
 
 시안 원본은 `phase1/profile.html.in`이다. 화면이나 판정 규칙을 수정하면 `node phase1/build.mjs`로 단일 HTML을 만들고 `node phase1/build.mjs --check`로 최신 상태를 확인한다.
+
+시안에 [갈무리 11](https://github.com/quiple/galmuri) 2.40.3 원본 웹폰트를 포함합니다. [SIL Open Font License 1.1](phase1/LICENSE.txt) 전문도 HTML에 함께 들어갑니다.
