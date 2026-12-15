@@ -10,7 +10,27 @@ const errors=[]
 p.on('pageerror',e=>{errors.push(e);console.error(e)})
 await p.clock.install()
 await p.setContent(fs.readFileSync('index.html','utf8'))
+await p.waitForFunction(()=>document.body.style.getPropertyValue('--game-font'))
 await p.evaluate(()=>document.fonts.ready)
+// Verify the fonts Chromium actually paints, including under an injected theme.
+const session=await p.context().newCDPSession(p)
+await session.send('DOM.enable')
+await session.send('CSS.enable')
+const {root}=await session.send('DOM.getDocument')
+async function checkFonts(selectors,pixel=true){
+ for(const selector of selectors){
+  const {nodeId}=await session.send('DOM.querySelector',{nodeId:root.nodeId,selector})
+  const {fonts}=await session.send('CSS.getPlatformFontsForNode',{nodeId})
+  assert(fonts.length&&fonts.every(f=>f.familyName.includes('Galmuri11')===pixel),selector+JSON.stringify(fonts))
+ }
+}
+const samples=['.banner h1','nav button','.item p','.item .author','.story']
+await p.addStyleTag({content:'body,body *{font-family:sans-serif!important}'})
+await checkFonts(samples)
+await p.selectOption('#font','sans-serif')
+await checkFonts(samples,false)
+await p.selectOption('#font','Galmuri')
+await checkFonts(samples)
 const check=async()=>assert(await p.evaluate(()=>Array.from(document.querySelectorAll('html,dialog,#page,form')).every(el=>el.scrollWidth<=el.clientWidth+1)))
 // Preview hosts can attach their theme class to either root element.
 for(const target of ['html','body']){
@@ -46,6 +66,7 @@ assert((await p.innerText('#page')).includes('공개 댓글 1'))
 assert.equal(await p.evaluate(()=>scrollY),y)
 await click('#world')
 await click('[data-to=new]')
+await checkFonts(['#editorTitle','form .primary'])
 await check()
 shots[width+'-2']=await p.screenshot()
 await p.fill('[name=name]','Alicia Catherine Longlonglonglonglonglong')

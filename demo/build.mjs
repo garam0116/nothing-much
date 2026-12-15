@@ -7,8 +7,12 @@ const part=(a,b)=>{
  return profile.slice(start,end)
 }
 // Keep the tested form, search and event preview in the single-file demo.
+// Embed the same WOFF2 once, as bytes for FontFace rather than a CSS URL.
+const base=part('<!-- Copyright','</style>')
+const font=part('@font-face{font-family:Galmuri;', '\n')
+const data=font.match(/base64,([a-zA-Z0-9+/=]+)/)[1]
 const html=read('index.html.in')
- .replace('<!-- base -->',()=>part('<!-- Copyright','</style>')+'</style>')
+ .replace('<!-- base -->',()=>base.replace(font,'')+'</style>')
  .replace('<!-- editor -->',()=>part('<div class="layout">','</section>')
    .replace('<div class="row"><label for="age">','<details><summary>기본 정보　<small>나이, 생일, 국적, 학력, 키</small></summary>$&')
    .replace('<details><summary>연애','</details><details><summary>연애')
@@ -19,7 +23,7 @@ const html=read('index.html.in')
    .replaceAll('URL.revokeObjectURL(photo)','releaseDraft(photo)')
    .replace('pair:true,visible:true,listened:true','pair:false,visible:false,listened:false'))
  .replace('/* art */',()=>read('art.js'))
- .replace('/* app */',()=>read('app.js'))
+ .replace('/* app */',()=>read('app.js').replace('GALMURI_DATA',data))
 const out=new URL('../index.html',import.meta.url)
 if(process.argv.includes('--check')){
  if(read('../index.html')!==html)throw Error('node demo/build.mjs 실행 필요')
