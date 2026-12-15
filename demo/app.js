@@ -240,8 +240,8 @@ $('main').onclick=e=>{
  if(to==='new'||to.startsWith('edit/'))openEditor(to==='new'?null:person(+to.split('/')[1]))
  else go(to)
 }
-$('#world').onclick=()=>{world=worlds[+isDemo()];go('home',true)}
-$('#pause').onclick=()=>{paused=!paused;clock()}
+$('#world').onclick=()=>{world=worlds[+isDemo()];checkpoint();go('home',true)}
+$('#pause').onclick=()=>{paused=!paused;checkpoint();clock()}
 function recordAction(p){
  world.log.unshift({id:p.id,text:p.action,at:world.tick,number:p.scene})
  if(world.log.length>100)world.log.pop()
@@ -254,16 +254,21 @@ function advance(){
  const [id,text]=world.tick<=examples?changes[world.tick-1]:[index,nextAction(person(index))]
  person(id).action=text
  recordAction(person(id))
+ checkpoint()
 }
-$('#day').onclick=()=>{
- if(dialog.open||!world.people.length)return
- for(let slot=0;slot<6;slot++){
+function advanceSlots(count){
+ for(let slot=0;slot<count;slot++){
   world.tick+=240
   for(const p of world.people){
    p.action=nextAction(p)
    recordAction(p)
   }
  }
+}
+$('#day').onclick=()=>{
+ if(dialog.open||!world.people.length)return
+ advanceSlots(6)
+ checkpoint()
  go('home',true)
 }
 function publish(p,entry){
@@ -352,6 +357,7 @@ form.onsubmit=e=>{
   world.people.push(editing)
   recordAction(editing)
  }
+ checkpoint()
  dialog.close()
  if(view==='people'){query='';renderPage()}
  else if(view==='person/'+editing.id)renderPage()
@@ -388,6 +394,72 @@ async function applyFont(){
  }
  $('#fontInfo').textContent=notice
 }
+function resizePhoto(img){
+ const canvas=document.createElement('canvas')
+ const ratio=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight))
+ canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio))
+ canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio))
+ canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
+ return canvas.toDataURL('image/webp',.84)
+}
+
+// One snapshot keeps thread indices and per-person histories consistent across reloads.
+const saveKey='nothing-much.v1:'+location.pathname
+const storageStatus=$('#storage')
+const slotMs=4*60*60*1000
+let previous=null,locked=false
+function checkpoint(at=Date.now()){
+ if(locked)return
+ try{
+  if(localStorage.getItem(saveKey)!==previous){
+   locked=true
+   storageStatus.textContent='다른 탭에서 저장했습니다. 새로고침하면 최신 기록을 불러옵니다. 이 탭은 저장을 멈췄습니다.'
+   return
+  }
+  const snapshot=JSON.stringify({worlds,active:+!isDemo(),paused,at},
+   (_,value)=>value instanceof Set?[...value]:value)
+  localStorage.setItem(saveKey,snapshot)
+  previous=snapshot
+  storageStatus.textContent='이 브라우저에 사진과 진행 상황을 저장했습니다.'
+ }catch{
+  storageStatus.textContent='저장하지 못했습니다. 브라우저 저장 권한과 남은 공간을 확인해 주세요.'
+ }
+}
+function resume(){
+ try{
+  previous=localStorage.getItem(saveKey)
+  if(!previous){
+   storageStatus.textContent='사진과 진행 상황은 이 브라우저에 자동 저장됩니다.'
+   return
+  }
+  const data=JSON.parse(previous,(key,v)=>key==='readers'||key==='willing'?new Set(v):v)
+  if(![0,1].includes(data.active)||!Number.isFinite(data.at)||data.worlds.length!==2)throw Error()
+  for(const w of data.worlds){
+   if(!Array.isArray(w.threads)||!Array.isArray(w.log)||!Number.isFinite(w.tick))throw Error()
+   w.people.forEach((p,i)=>{
+    if(p.id!==i||!p.life?.notes||!p.life.memories||typeof p.home!=='string'||typeof p.name!=='string')throw Error()
+   })
+  }
+  worlds.splice(0,2,...data.worlds)
+  world=worlds[data.active]
+  paused=data.paused
+  storageStatus.textContent='이 브라우저에 저장된 기록을 불러왔습니다.'
+  if(paused||!world.people.length)return
+  const elapsedSlots=Math.floor((Date.now()-data.at)/slotMs)
+  if(elapsedSlots<=0)return
+  const count=Math.min(540,elapsedSlots)
+  advanceSlots(count)
+  checkpoint(data.at+elapsedSlots*slotMs)
+  const message=$('#welcome')
+  message.hidden=false
+  message.textContent='자리를 비운 사이 '+count*4+'시간 동안 소식 '+count*world.people.length+'건이 생겼습니다.'+
+   (elapsedSlots>count?' 최근 90일 분량만 진행했습니다.':'')
+ }catch{
+  locked=true
+  storageStatus.textContent='저장 기록을 열 수 없어 자동 저장을 중지했습니다.'
+ }
+}
+resume()
 $('#font').onchange=applyFont
 renderPage()
 applyFont()
