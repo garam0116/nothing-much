@@ -1,0 +1,53 @@
+const labels={stock:'상점 재고',pick:'기타 안에 빠진 피크',practice:'기타 연습 중',ready:'이전 연습으로 완주 가능',finished:'이미 완주함',take:'본인 연주 녹음',sigh:'끝에 남은 한숨',edited:'편집 완료',debuted:'이미 연주 공개',pair:'교류 가능한 두 사람',visible:'접근 가능한 연주 글',listened:'두 번 이상 재생',first:'이 글의 첫 댓글 있음',read:'연주자가 첫 댓글 읽음',saved:'해당 댓글 캡처 보유',open:'신청곡 접수 중',asked:'두 사람의 의뢰 있음',recorded:'그 의뢰의 녹음 완료',unpublished:'공개 전',sent:'신청자에게 전달됨',slump:'연습 부진',playable:'전달 파일 재생 가능',rain:'수신자 도시에 비',morning:'수신자 현지 아침',recent:'직전과 같은 소재',cool:'해당 반복 간격 미경과'}
+const conditions={
+'031':'stock','032':'pick !cool','033':'practice !cool','034':'practice ready !finished','035':'take sigh','071':'take edited !debuted','072':'pair visible listened !first','073':'visible first read !saved','085':'pair visible first open !asked','086':'pair asked recorded unpublished !sent','092':'saved practice slump !cool','098':'sent playable rain morning !cool'}
+function judge(id,s){
+ const errors=[], factors=['기본 1']
+ for(const key of conditions[id].split(' ')){
+  const neg=key.startsWith('!'), k=key.replace('!','')
+  if(s[k]!==!neg)errors.push(labels[k]+(s[k]==null?' 미확인':neg?' 상태라 제외':' 필요'))
+ }
+ if(['031','032','033','034','092'].includes(id)&&s.guitar!==(id==='031'?'no':'yes'))errors.push(!s.guitar?'기타 보유 여부 미입력':id==='031'?'이미 기타 보유':'기타 필요')
+ let weight=1
+ if(id==='031'){
+  if(!(s.price>0))errors.push('가격 미확인')
+  if(s.wallet==null||s.wallet==='')errors.push('잔액 미입력')
+  else if(+s.wallet<s.price)errors.push('잔액 부족')
+  if(s.days==null||s.days===''||s.days<30)errors.push('구매 후 30일 경과 필요')
+ }
+ if(['072','085'].includes(id)){
+  if(s.initiates){weight*=2;factors.push('먼저 말 걸기 2')}
+  if(s.hesitates){weight*=0.5;factors.push('낯가림 0.5')}
+ }
+ if(id==='031' && s.values==='절약'){weight*=0.5;factors.push('절약 0.5')}
+ if(s.recent){weight*=.5;factors.push('반복 0.5')}
+ return {weight:errors.length?0:weight,reason:errors.length?errors.join(' · '):factors.join(' × ')}
+}
+export {judge,conditions,labels}
+
+// 같은 비 오는 저녁을 가정한 비교용 후보. 원고 번호가 없는 두 문장은 새 시안이다.
+function evening(p, post) {
+ const name=p.name.trim()
+ if(!name || !p.home.trim())return []
+ const who=name+(/[가-힣]$/.test(name) ? (name.charCodeAt(name.length-1)-44032)%28?'이':'가' : ' · ')
+ const has=(field,term)=>p[field]?.split(/[,，]/).some(v=>v.trim()===term)
+ const comment=judge('072',{initiates:p.initiates,hesitates:p.hesitates,...post})
+ const quote=({'존댓말':'끝나고 한 번 더 들었어요.','반말':'끝나고 한 번 더 들었어.','짧게':'두 번 들었어요.'})[p.style] || '끝나고 한 번 더 들었어요.'
+ const entries=[]
+ function add(id,title,weight,text,why){
+  if(weight>0)entries.push({id,title,weight,text:who+' '+text,why})
+ }
+ const music=has('hobbies','기타')||has('hobbies','작곡')
+ add('030','빗소리',music?3:1,'창틀에 떨어지는 빗소리에 맞춰 책상을 두드렸습니다.',music?'취미에 기타 또는 작곡':'비 오는 밤')
+ const books=has('hobbies','독서')
+ add('023','책장 정리',(books?2:1)*(p.orderly?2:1),'책을 색깔순으로 꽂았습니다. 찾는 데는 시간이 좀 걸립니다.',[books&&'독서',p.orderly&&'정리정돈'].filter(Boolean).join(' · ')||'집에 책장이 있음')
+ add('072','첫 댓글',comment.weight,(name==='유이'?'로빈':'유이')+'의 연주에 댓글을 달았습니다. “'+quote+'”',
+ p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음')
+ const bread=has('likes','빵')
+ add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')
+ if(/^0?4[.\/-]0?3$/.test(p.birthday?.trim()))add('birthday','생일',1,'케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.','오늘 생일 · 새 원고')
+ if(['서점 직원','서점원'].includes(p.job?.trim()))add('bookshop','서점',1,'집에 와서도 책등이 바깥을 향하게 가방을 정리했습니다.','서점 근무 · 새 원고')
+ const total=entries.reduce((sum,x)=>sum+x.weight,0)
+ return entries.map(x=>({...x,share:x.weight/total})).sort((a,b)=>b.weight-a.weight)
+}
+export {evening}
