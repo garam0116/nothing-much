@@ -233,8 +233,11 @@ time{white-space:nowrap}
 .count{color:#b45b26;font-size:13px}
 .byline{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
 .attachment{background:#faf1de;padding:8px;color:#81532d;overflow-wrap:anywhere}
+.stamp-toggle{border:0;background:transparent;color:#365c78;padding:4px 2px;max-width:100%;overflow-wrap:anywhere;line-height:1.5;cursor:pointer}
+.stamp-toggle time{text-decoration:underline dotted;text-underline-offset:3px}
+.stamp-toggle[aria-pressed=true]{background:#dcecf7;color:#203e56}
 .stamp{font-size:12px;font-variant-numeric:tabular-nums}
-.post .byline{flex-direction:column;align-items:end;max-width:115px;overflow-wrap:anywhere}
+.post .byline{flex-direction:column;align-items:end;max-width:135px;overflow-wrap:anywhere}
 .letter .byline{margin-top:6px}
 .letter{margin:18px 0 0;background:#fff8e4;border:1px solid #e5cf96;padding:13px 15px}
 .letter p,article p{margin:8px 0}
@@ -1116,10 +1119,33 @@ function prepare(p,people,c){
 }
 
 const epoch=Date.UTC(2026,6,6,13,14)
-const timeZones={'대한민국':'Asia/Seoul','일본':'Asia/Tokyo','영국':'Europe/London','프랑스':'Europe/Paris','중국':'Asia/Shanghai','대만':'Asia/Taipei','독일':'Europe/Berlin','뉴욕, 미국':'America/New_York','로스앤젤레스, 미국':'America/Los_Angeles','런던, 캐나다':'America/Toronto'}
+const timeZones=new Map([
+ ['Asia/Seoul','대한민국'],['Asia/Tokyo','일본'],['Asia/Shanghai','중국'],['Asia/Taipei','대만'],
+ ['Asia/Singapore','싱가포르'],['Asia/Bangkok','태국'],['Asia/Ho_Chi_Minh','베트남'],['Asia/Manila','필리핀'],
+ ['Asia/Kuala_Lumpur','말레이시아'],['Asia/Jakarta','자카르타, 인도네시아'],['Asia/Kolkata','인도'],
+ ['America/New_York',...['뉴욕','보스턴','워싱턴 D.C.','마이애미','애틀랜타'].map(c=>c+', 미국')],
+ ['America/Los_Angeles',...['로스앤젤레스','샌프란시스코','시애틀','샌디에이고','라스베이거스'].map(c=>c+', 미국')],
+ ['America/Chicago','시카고, 미국'],['Pacific/Honolulu','호놀룰루, 미국'],
+ ['America/Toronto','런던, 캐나다','토론토, 캐나다','몬트리올, 캐나다','오타와, 캐나다'],['America/Vancouver','밴쿠버, 캐나다'],
+ ['Europe/London','영국'],['Europe/Paris','프랑스'],['Europe/Berlin','독일'],['Europe/Rome','이탈리아'],
+ ['Europe/Madrid','마드리드, 스페인','바르셀로나, 스페인'],['Europe/Lisbon','리스본, 포르투갈'],
+ ['Europe/Amsterdam','네덜란드'],['Europe/Brussels','벨기에'],['Europe/Zurich','스위스'],['Europe/Vienna','오스트리아'],
+ ['Europe/Dublin','아일랜드'],['Europe/Prague','체코'],['Europe/Warsaw','폴란드'],['Europe/Stockholm','스웨덴'],
+ ['Europe/Helsinki','핀란드'],['Europe/Oslo','노르웨이'],['Europe/Copenhagen','덴마크'],
+ ['Europe/Moscow','모스크바, 러시아','상트페테르부르크, 러시아'],['Europe/Istanbul','튀르키예'],
+ ['Australia/Sydney','시드니, 호주','캔버라, 호주'],['Australia/Melbourne','멜버른, 호주'],
+ ['Australia/Brisbane','브리즈번, 호주'],['Australia/Perth','퍼스, 호주'],['Pacific/Auckland','오클랜드, 뉴질랜드','웰링턴, 뉴질랜드'],
+ ['America/Mexico_City','멕시코시티, 멕시코'],['America/Sao_Paulo','상파울루, 브라질','리우데자네이루, 브라질'],
+ ['America/Argentina/Buenos_Aires','부에노스아이레스, 아르헨티나'],['Asia/Dubai','아랍에미리트'],
+ ['Africa/Cairo','이집트'],['Africa/Johannesburg','남아프리카 공화국']
+].flatMap(([zone,...homes])=>homes.map(home=>[home,zone])))
+function zoneFor(home){
+ const [city,country]=home.split(/[,，]/).map(s=>s.trim())
+ return timeZones.get(city+', '+country)??timeZones.get(country)
+}
 const clocks=new Map()
 function localClock(home,minute){
- const zone=timeZones[home]||timeZones[home.split(/[,，]/)[1]?.trim()]
+ const zone=zoneFor(home)
  if(!zone)return null
  if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
  const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
@@ -1174,12 +1200,18 @@ examplesBoard.forEach((entry,i)=>{
  entry[4]=sampleTimes[i][0]
  entry[3].forEach((comment,j)=>comment.push(sampleTimes[i][j+1]))
 })
-function stamp(minute){
+function stamp(minute,id){
  const date=new Date(epoch+minute*60000)
- const kst=new Date(date.getTime()+9*3600000).toISOString()
- return `<time class="stamp" datetime="${date.toISOString()}" title="한국 시각">${kst.slice(5,10).replace('-','/')} ${kst.slice(11,16)}</time>`
+ const home=person(id).home,zone=zoneFor(home)
+ const city=esc(home.split(/[,，]/)[0].trim())
+ const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(',','')
+ const kst='한국 '+format('Asia/Seoul')
+ const time=`<time class="stamp" datetime="${date.toISOString()}">${kst}</time>`
+ if(!zone)return time+' <small>현지 시각 미지원</small>'
+ return `<button type="button" class="stamp-toggle" aria-pressed="false" title="작성자 현지 시각 전환" data-kst="${kst}" data-local="${city} ${format(zone)}">${time}</button>`
 }
-const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute)}</div>`
+const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute,id)}</div>`
 const changes=[
  [0,'오늘 구운 빵 사진을 자유게시판에 올렸습니다.'],
  [1,'빈 도시락을 닫고 나서야 빵 사진을 발견했습니다.'],
@@ -1267,7 +1299,7 @@ function recent(){
 function thread(i){
  const [id,title,body,comments,at,media]=world.threads[i]
  const attachment=media?'<p class="attachment">첨부 '+esc(media)+' · 가상 자료</p>':''
- return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
+ return heading('board','자유게시판','<small>시각을 눌러 현지 시각 보기</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
  heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text,time])=>`<div class="item">${avatar(person(id))}<div>${byline(id,time)}<p>${esc(text)}</p></div></div>`).join('')
 }
 function profileView(p){
@@ -1280,7 +1312,7 @@ function profileView(p){
   memory='비 오는 날이면 그날 들었던 기타 소리가 생각납니다.'
  }
  const written=visiblePosts().filter(i=>world.threads[i][0]===p.id)
-  .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4])+'</p>').join('')
+  .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4],p.id)+'</p>').join('')
  return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
  '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
@@ -1327,6 +1359,13 @@ function go(to,reset=false){
 $('main').onclick=e=>{
  const b=e.target.closest('button')
  if(!b)return
+ if(b.classList.contains('stamp-toggle')){
+  const local=b.getAttribute('aria-pressed')!=='true'
+  b.setAttribute('aria-pressed',String(local))
+  b.querySelector('time').textContent=local?b.dataset.local:b.dataset.kst
+  b.title=local?'한국 시각으로 돌아가기':'작성자 현지 시각 전환'
+  return
+ }
  const {to,menu}=b.dataset
  if(menu)go(menu,true)
  if(!to)return

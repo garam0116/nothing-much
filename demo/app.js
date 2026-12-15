@@ -30,12 +30,18 @@ examplesBoard.forEach((entry,i)=>{
  entry[4]=sampleTimes[i][0]
  entry[3].forEach((comment,j)=>comment.push(sampleTimes[i][j+1]))
 })
-function stamp(minute){
+function stamp(minute,id){
  const date=new Date(epoch+minute*60000)
- const kst=new Date(date.getTime()+9*3600000).toISOString()
- return `<time class="stamp" datetime="${date.toISOString()}" title="한국 시각">${kst.slice(5,10).replace('-','/')} ${kst.slice(11,16)}</time>`
+ const home=person(id).home,zone=zoneFor(home)
+ const city=esc(home.split(/[,，]/)[0].trim())
+ const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(',','')
+ const kst='한국 '+format('Asia/Seoul')
+ const time=`<time class="stamp" datetime="${date.toISOString()}">${kst}</time>`
+ if(!zone)return time+' <small>현지 시각 미지원</small>'
+ return `<button type="button" class="stamp-toggle" aria-pressed="false" title="작성자 현지 시각 전환" data-kst="${kst}" data-local="${city} ${format(zone)}">${time}</button>`
 }
-const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute)}</div>`
+const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute,id)}</div>`
 const changes=[
  [0,'오늘 구운 빵 사진을 자유게시판에 올렸습니다.'],
  [1,'빈 도시락을 닫고 나서야 빵 사진을 발견했습니다.'],
@@ -123,7 +129,7 @@ function recent(){
 function thread(i){
  const [id,title,body,comments,at,media]=world.threads[i]
  const attachment=media?'<p class="attachment">첨부 '+esc(media)+' · 가상 자료</p>':''
- return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
+ return heading('board','자유게시판','<small>시각을 눌러 현지 시각 보기</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
  heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text,time])=>`<div class="item">${avatar(person(id))}<div>${byline(id,time)}<p>${esc(text)}</p></div></div>`).join('')
 }
 function profileView(p){
@@ -136,7 +142,7 @@ function profileView(p){
   memory='비 오는 날이면 그날 들었던 기타 소리가 생각납니다.'
  }
  const written=visiblePosts().filter(i=>world.threads[i][0]===p.id)
-  .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4])+'</p>').join('')
+  .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4],p.id)+'</p>').join('')
  return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
  '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
@@ -183,6 +189,13 @@ function go(to,reset=false){
 $('main').onclick=e=>{
  const b=e.target.closest('button')
  if(!b)return
+ if(b.classList.contains('stamp-toggle')){
+  const local=b.getAttribute('aria-pressed')!=='true'
+  b.setAttribute('aria-pressed',String(local))
+  b.querySelector('time').textContent=local?b.dataset.local:b.dataset.kst
+  b.title=local?'한국 시각으로 돌아가기':'작성자 현지 시각 전환'
+  return
+ }
  const {to,menu}=b.dataset
  if(menu)go(menu,true)
  if(!to)return
