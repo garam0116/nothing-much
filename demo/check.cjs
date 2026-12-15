@@ -160,7 +160,8 @@ await p.close()
 const tab=await browser.newPage({viewport:{width:360,height:800}})
 const errors=[]
 tab.on('pageerror',e=>errors.push(String(e)))
-await tab.goto(require('node:url').pathToFileURL(require('node:path').resolve('index.html')).href)
+await tab.route('http://localhost/**',r=>r.fulfill({contentType:'text/html',body:fs.readFileSync('index.html')}))
+await tab.goto('http://localhost/index.html')
 await tab.click('#world')
 for(const name of ['하늘','별']){
  await tab.locator('[data-to=new]').first().click()
@@ -200,7 +201,12 @@ assert.equal(await tab.evaluate(()=>world.tick),tick)
 await tab.evaluate(()=>go('person/0'))
 assert.match(await tab.textContent('#page'),/댓글을 캡처했습니다/)
 assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=360))
-await tab.click('article .back')
+assert(await tab.evaluate(()=>{
+ const [a,b]=world.people
+ const captured=a.life.memories.find(m=>m.step===2)
+ return affinity(a.life.paired[b.id])>0&&!b.life.memories.some(m=>m.index===captured.index&&m.step===2)
+}))
+await tab.locator('article .back').first().click()
 assert.match(await tab.innerText('#page'),/공개 댓글 1/)
 await tab.click('#day')
 await tab.click('#pause')

@@ -146,9 +146,9 @@ function relationships(p){
   const line=m=>{
    const i=m.index
    const [,title,,comments]=world.threads[i]
-   const detail=m.step===3?dailyScenes[m.topic+3].text:['첫 댓글을 읽었습니다.','첫 댓글을 썼습니다.','댓글을 캡처했습니다.'][m.step]
+   const detail=m.step===4?dailyScenes[m.number].text:m.step===3?dailyScenes[m.topic+3].text:['첫 댓글을 읽었습니다.','첫 댓글을 썼습니다.','댓글을 캡처했습니다.'][m.step]
    return '<p>'+stamp(m.at,p.id)+' '+link('post/'+i,esc(title),'back')+' · '+detail+
-    (m.step===3?'':'<br>“'+esc(comments[0][1])+'”')+'</p>'
+    (m.step>=3?'':'<br>“'+esc(comments[0][1])+'”')+'</p>'
   }
   const closeness=affinity(pair)
   const feeling=closeness>=7?'반가운 이름':closeness>=3?'낯익은 이름':'이제 막 알게 된 사람'
@@ -206,7 +206,7 @@ function elapsed(minutes){
 function renderPage(){
  $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>'+calendar().label+'</small>'
  page.innerHTML=(stack.length?link('back','‹ 돌아가기','back')+'<br><br>':'')+screen()
- $('#world').textContent=isDemo()?'첫 방문 체험':'예시 세계로'
+ $('#world').textContent=isDemo()?(worlds[1].people.length?'내 세계로':'첫 방문 체험'):'예시 세계로'
  clock()
 }
 function clock(){
@@ -240,7 +240,7 @@ $('main').onclick=e=>{
  if(to==='new'||to.startsWith('edit/'))openEditor(to==='new'?null:person(+to.split('/')[1]))
  else go(to)
 }
-$('#world').onclick=()=>{world=worlds[+isDemo()];checkpoint();go('home',true)}
+$('#world').onclick=()=>{$('#welcome').hidden=true;world=worlds[+isDemo()];checkpoint();go('home',true)}
 $('#pause').onclick=()=>{paused=!paused;checkpoint();clock()}
 function recordAction(p){
  world.log.unshift({id:p.id,text:p.action,at:world.tick,number:p.scene})
@@ -273,7 +273,7 @@ $('#day').onclick=()=>{
 }
 function publish(p,entry){
   const n=+entry.number
-  if(n>=369){
+  if(n>=369&&n<=448){
    const {when,text,body}=dailyScenes[n]
    if(when==='글'){
     const title=text.match(/‘(.+)’/)[1]

@@ -181,13 +181,33 @@ function verify(){
 }
 verify()
 if(process.argv.includes('--90')){
- const full=parseScenes(original,second,third,read('daily-events-004.md'))
+ const fourth=read('daily-events-004.md')
+ const before=parseScenes(original,second,third,fourth)
+ const full=parseScenes(original,second,third,fourth,read('daily-events-005.md'))
+ for(let n=449;n<=488;n++){
+  const people=setup(3),[p,q,d]=people
+  const {parent,delay}=full[n]
+  const c={hour:10,minute:0}
+  const find=actor=>candidates(full,actor,people,c).find(e=>+e.number===n)
+  assert(!find(p))
+  if(n>=469)p.life.notes[parent-3]={first:q.id,saved:0}
+  applyScene({number:parent,other:n>=469?q.id:undefined},p,people,c)
+  c.minute=delay*1440-1
+  assert(!find(p))
+  c.minute++
+  assert(!find(d))
+  const e=find(p)
+  assert(e)
+  if(n>=469)assert.equal(e.other,q.id)
+  applyScene(e,p,people,c)
+  assert(!find(p))
+ }
  verifyFourth(full)
- console.log('# 90일 가속 실험 · 생활 소식 4집 전후\n')
+ console.log('# 90일 가속 실험 · 생활 소식 4·5집 전후\n')
  console.log('시드 706~715로 각 조건을 실행한 10회 평균입니다. 한 사람당 하루 6건을 추첨했습니다. 발견은 세계 전체에서 처음 나온 원고 번호로 셉니다. 직전 10건과 번호가 겹친 경우는 모든 실행에서 0건입니다.\n')
  console.log('| 인물 | 원고 | 총 소식 | 1~30일 첫 발견 | 31~60일 | 61~90일 | 마지막 7일 | 새 발견 없는 날 |\n|---|---|---|---|---|---|---|---|')
  const rows=[]
- for(const count of [1,2,5])for(const book of [scenes,full]){
+ for(const count of [1,2,5])for(const book of [scenes,before,full]){
   const samples=Array.from({length:10},(_,i)=>run(count,706+i,book,90))
   const mean=f=>(samples.reduce((a,r)=>a+f(r),0)/10).toFixed(1)
   const period=(a,b)=>mean(r=>r.fresh.slice(a,b).reduce((a,b)=>a+b,0))
@@ -196,7 +216,7 @@ if(process.argv.includes('--90')){
  }
  console.log('\n## 4집 게시판 사건\n\n| 인물 | 글 | 첫 댓글 | 캡처 | 회상 | 교류한 인물 쌍 |\n|---|---|---|---|---|---|')
  console.log(rows.join('\n'))
- console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
+ console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4·5집 조건에서 관심사는 차례로 생활, 음식, 문화, 여행, 자연입니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
  process.exit(0)
 }
 const runs=[run(1),run(5)]

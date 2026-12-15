@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree,fourth){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -59,6 +59,21 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth){
   }
   if(next!==449)throw Error('4집 번호 확인')
  }
+ if(fifth!==undefined){
+  let next=449
+  const texts=new Set(Object.values(scenes).map(e=>e.text??e))
+  for(const line of fifth.split('\n')){
+   const [,id,parent,delay,text]=line.split('|').map(x=>x.trim())
+   if(!/^\d+$/.test(id))continue
+   const source=scenes[parent]
+   if(+id!==next++||!source?.parent||(+id<469?+parent<250||+parent>368:source.when!=='회상'||+parent!==372+4*(+id-469))||
+    !Number.isInteger(+delay)||+delay<30||+delay>60||!text?.endsWith('.')||texts.has(text))
+    throw Error('5집 원고 확인 '+id)
+   scenes[id]={parent:+parent,delay:+delay,text}
+   texts.add(text)
+  }
+  if(next!==489)throw Error('5집 번호 확인')
+ }
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -84,7 +99,7 @@ function recordContact(p,other,topic,step,at,index){
  p.life.memories.unshift({other,topic,step,at,index})
 }
 export function life(){
- return {last:{},notes:{},memories:[],paired:{},posts:{},plays:{},practice:0}
+ return {last:{},firstDay:{},notes:{},memories:[],paired:{},posts:{},plays:{},practice:0}
 }
 function withPartner(n,text,name){
  if(!partnerScenes.has(n))return text
@@ -138,6 +153,16 @@ export function candidates(scenes,p,people,c){
  add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
  add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
  add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
+ if(scenes[449])for(let n=449;n<=488;n++){
+  const {parent,delay}=scenes[n]
+  if(had(n)||s.firstDay[parent]==null||day-s.firstDay[parent]<delay)continue
+  if(n<469)add(n,true,4)
+  else {
+   const note=s.notes[parent-3]
+   const other=people.find(q=>q.id===note?.first)
+   if(note?.recalled!=null&&other)add(n,true,5,other)
+  }
+ }
  // Each author can open a topic once. Replies belong to that author's copy.
  if(scenes[369]&&visit){
   for(let n=369;n<=445;n+=4){
@@ -225,7 +250,12 @@ export function applyScene(event,p,people,c){
   post.reply=p.id
   recordContact(p,q.id,n-20,1,c.minute,post.index)
  }
- if(n>=369){
+ if(n>=469){
+  const topic=369+4*(n-469)
+  recordContact(p,q.id,topic,4,c.minute,s.notes[topic].index)
+  s.memories[0].number=n
+ }
+ if(n>=369&&n<=448){
   const step=(n-369)%4,topic=n-step
   if(step===0)s.notes[n]={at:c.minute,readers:new Set(),willing:new Set()}
   else {
@@ -239,6 +269,7 @@ export function applyScene(event,p,people,c){
    recordContact(p,q.id,topic,step,c.minute,note.index)
   }
  }
+ s.firstDay[n]??=day
  s.last[n]=day
  switch(n){
   case 34:s.recording=true;break
