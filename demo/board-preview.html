@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nothing Much · 게시판 시각과 말투</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf5e9;color:#283e55;font:15px/1.65 system-ui,sans-serif;word-break:keep-all}
+main{max-width:1200px;margin:auto;padding:40px 4%}header{border-top:4px solid #283e55;padding-top:16px}h1{font-size:clamp(23px,4vw,34px);letter-spacing:-.06em;margin:8px 0}p{margin:6px 0 16px}b,small{color:#81532d}small{font-weight:bold;letter-spacing:.1em}
+button{font:inherit;color:#315e87;background:#fffefa;border:1px solid #bac9d5;border-radius:6px;padding:7px 12px;cursor:pointer}button:hover{background:#edf6ff}button[aria-pressed=true]{background:#284b6d;color:white;border-color:#284b6d}
+nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.row{justify-content:space-between}nav{margin:22px 0 8px}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}
+section{border:1px solid #d6c8ac;border-radius:10px;background:#fffefa;box-shadow:0 3px #e6dbc5;overflow:hidden}
+h2{font-size:18px;margin:0 0 5px}h3{font-size:18px;margin:0 0 8px}
+.top,article,aside,footer{padding:16px}.top{background:#f3e7d0;font-size:14px;min-height:112px}section:first-child .top{background:#dcecf7}article{border-bottom:1px dashed #c9c1b2}
+article p,aside p{margin:10px 0 0}.row{font-size:13px}.time{font-size:13px;font-variant-numeric:tabular-nums;padding:5px 6px}
+details{font-size:13px;background:#eff6f9;padding:7px 10px;margin-top:8px;border-radius:6px}summary{cursor:pointer;color:#315e87}
+footer{border-top:1px solid #cfc3aa;padding-left:0;font-size:14px}#note{color:#526779;font-size:14px}em{font-style:normal;color:#24644c;font-size:13px}
+@media(max-width:920px){#cards{grid-template-columns:1fr}.top{min-height:0}main{padding-top:18px}nav button{padding:6px 9px}}
+</style>
+<main>
+<header><small>NOTHING MUCH　/　자유게시판</small><h1>유이가 연주를 올린 밤, 런던은 아직 오후였습니다.</h1>
+<p>모든 글과 댓글은 한국 시각(KST) 순으로 읽습니다. 파란 시각을 눌러 글을 쓴 사람의 현지 날짜와 시각을 확인해 보세요.</p></header>
+<nav aria-label="유이와 로빈의 관계"><strong>두 사람의 관계　</strong></nav><div id="note"></div>
+<div id="cards"></div>
+<footer><b>말투 기준</b>　처음 보는 사람에게는 글에서 알 수 있는 내용만 이야기합니다. 여러 번 마주쳐도 서로 말을 놓기로 하기 전까지는 존댓말을 씁니다. 친한 사이도 공개 게시판에서는 개인적인 기억을 함부로 꺼내지 않습니다.</footer>
+</main>
+<script>
+const states=[
+ ['초면','로빈은 오늘 처음 본 유이의 글에서 첨부 녹음을 들었습니다.','마지막 한숨 소리에 저도 같이 숨을 내쉬었어요. 잘 들었습니다.'],
+ ['안면만 있음','로빈은 지난번에 유이가 공개한 연주도 들었습니다.','지난번에도 들었는데, 이번엔 끝까지 숨을 참고 들었어요.'],
+ ['말 놓은 사이','둘이 서로 말을 놓기로 했습니다.','나도 너랑 같이 한숨 쉬었어. 한 번 더 듣고 올게.']
+]
+const modes=[
+ ['A　누른 시각만 전환','다시 누르면 한국 시각으로 돌아옵니다.'],
+ ['B　두 시각 펼치기','한국 시각 아래에 작성자의 현지 시각을 덧붙입니다.'],
+ ['C　글 전체 전환','시각 하나를 누르면 본문과 댓글이 각자의 현지 시각으로 바뀝니다.']
+]
+const people=[['유이','요코하마','Asia/Tokyo','2026-07-07T00:04:00+09:00'],['로빈 벨','런던','Europe/London','2026-07-07T00:12:00+09:00']]
+function clock(i,local){
+ const [,city,zone,iso]=people[i]
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:local?zone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso))
+ const t=Object.fromEntries(parts.map(p=>[p.type,p.value]))
+ return (local?city:'한국')+' '+t.month+'/'+t.day+' '+t.hour+':'+t.minute
+}
+const cards=document.querySelector('#cards')
+modes.forEach(([title,hint],m)=>{
+ const card=document.createElement('section')
+ card.innerHTML='<div class="top"><h2>'+title+(m===0?'　<em>추천</em>':'')+'</h2>'+hint+'</div>'
+ people.forEach(([name],i)=>{
+ const box=document.createElement(i?'aside':'article')
+ box.innerHTML=(i?'':'<h3>소리 작게 해 주세요</h3>')+'<div class="row"><strong>'+name+'</strong><button class="time" aria-pressed="false">'+clock(i,false)+' ▾</button></div><details hidden open><summary>'+clock(i,true)+'</summary>'+(i?'한국보다 8시간 느립니다.':'한국과 시각이 같습니다.')+'</details>'+(i?'<p class="reply"></p>':'<p>처음부터 끝까지 한 번도 안 틀리고 쳤어요. 맨 끝에 한숨은 못 잘랐어요.</p><p>첨부 녹음 · 연습.mp3 (가상 자료)</p>')
+ const btn=box.querySelector('button')
+ btn.onclick=()=>{
+ const on=btn.getAttribute('aria-pressed')!=='true'
+ card.querySelectorAll('button').forEach((el,j)=>{
+ if(m!==2&&i!==j)return
+ el.setAttribute('aria-pressed',String(on))
+ el.textContent=clock(j,on&&m!==1)+(on?' ▴':' ▾')
+ if(m===1)box.querySelector('details').hidden=!on
+ })
+ }
+ card.append(box)
+ })
+ cards.append(card)
+})
+const nav=document.querySelector('nav')
+states.forEach(([label,note,reply])=>{
+ const b=document.createElement('button')
+ b.textContent=label
+ b.onclick=()=>{
+ nav.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el===b)))
+ document.querySelector('#note').textContent=note
+ document.querySelectorAll('.reply').forEach(el=>el.textContent=reply)
+ }
+ nav.append(b)
+})
+nav.querySelector('button').click()
+</script></html>

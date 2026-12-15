@@ -3,8 +3,9 @@ import {readFileSync} from 'node:fs'
 import {parseScenes,life,context,prepare,candidates,choose,applyScene} from './daily.mjs'
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const original=read('daily-events-001.md'),second=read('daily-events-002.md')
-const scenes=parseScenes(original,second)
-const first=parseScenes(original)
+const third=read('daily-events-003.md')
+const scenes=parseScenes(original,second,third)
+const first=parseScenes(original,second)
 const ids=Object.keys(scenes).sort()
 const cast=[
  ['하늘','도쿄, 일본','회사원'],['봄','도쿄, 일본','서점 직원'],
@@ -59,6 +60,9 @@ function verify(){
   return entries.map(e=>+e.number)
  }
  const initial=list()
+ assert(![81,82,84,87,90].some(n=>list({cafe:true,walking:true,quarrel:q.id}).includes(n)))
+ const meeting={withPerson:q.id,exchangedNames:true,cafe:true,walking:true,quarrel:q.id}
+ assert(!list(meeting).includes(90))
  for(const n of [15,31,34,40,44,63,68,72,73,83,85,86,88,92,98,99,100])assert(!initial.includes(n))
  assert(!list({stock:true,wallet:1,price:2}).includes(31))
  list({stock:true,wallet:2,price:2,weekend:true,baking:true,moved:true,powerBack:true,
@@ -84,6 +88,8 @@ function verify(){
  p.life.plays[q.id]=1
  assert(!list().includes(72))
  p.life.plays[q.id]=2
+ assert(!list().includes(72))
+ q.life.post.audio=true
  assert(list().includes(72))
  p.reply=1
  assert(!list().includes(72))
@@ -93,13 +99,18 @@ function verify(){
  assert(!list().includes(73))
  p.life.post.read=true
  assert(list().includes(73))
+ assert(!list().includes(90))
+ assert(list(meeting).includes(90))
+ applyScene({number:'090',other:q.id},p,people,meeting)
+ assert(!list().includes(82))
+ for(const n of [81,82,84,87])assert(list(meeting).includes(n))
  p.life.post.saved=true
  assert(!list().includes(73))
- p.life.paired[q.id]={loan:{returned:true,diagram:true},greeting:{day:0,text:'안녕'},request:{sent:true}}
- q.life.paired[p.id]={loan:{day:0,finished:true},orange:43200,request:{recorded:true}}
- list({rain:true,practice:true,slump:true,friday:true,greeting:'안녕'})
+ p.life.paired[q.id]={met:true,loan:{returned:true,diagram:true},greeting:{day:0,text:'안녕'},request:{sent:true,playable:true}}
+ q.life.paired[p.id]={loan:{day:0,finished:true},orange:43200,request:{read:true,recorded:true}}
+ list({...meeting,rain:true,practice:true,slump:true,friday:true,greeting:'안녕'})
  // No earlier event by another person may unlock a sequel.
- for(let n=101;n<=148;n++){
+ for(let n=101;n<=208;n++){
   const {parent,delay,when}=scenes[n]
   const [owner,other]=setup(2)
   const c={hour:when==='밤'?22:9,minute:0,activities:['housework','kitchen']}
@@ -123,18 +134,53 @@ function verify(){
    assert(!entries().includes(n))
   }
  }
+ // A reader in another city must consume this specific post before replying.
+ for(let n=209;n<=228;n++){
+  const all=setup(3),[writer,stranger,reader]=all
+  const c={minute:0,hour:9,read:true,listen:true,viewPhoto:true}
+  const find=(actor,id)=>candidates(scenes,actor,all,c).find(e=>+e.number===id)
+  const post=find(writer,n)
+  assert(post)
+  reached.add(post.number)
+  applyScene(post,writer,all,c)
+  assert(!find(stranger,n))
+  assert(!find(reader,n+20))
+  prepare(reader,all,{...c,read:false})
+  assert(!find(reader,n+20))
+  prepare(reader,all,{...c,viewPhoto:false,listen:false})
+  if(post.media==='사진')assert(!find(reader,n+20))
+  prepare(reader,all,{...c,listen:false})
+  if(post.media==='녹음')assert(!find(reader,n+20))
+  prepare(reader,all,c)
+  const saved=writer.life.posts[n].media
+  delete writer.life.posts[n].media
+  assert(!find(reader,n+20))
+  writer.life.posts[n].media=saved
+  assert(!find(writer,n+20))
+  assert(!find(stranger,n+20))
+  reader.reply=1
+  assert(!find(reader,n+20))
+  reader.reply=3
+  const reply=find(reader,n+20)
+  assert.equal(reply.other,writer.id)
+  reached.add(reply.number)
+  applyScene(reply,reader,all,c)
+  prepare(stranger,all,c)
+  assert(!find(reader,n+20)&&!find(stranger,n+20))
+ }
+ assert.throws(()=>parseScenes(original,second,third.replace('| 248 |','| 247 |')))
  assert.deepEqual(ids.filter(id=>!reached.has(id)),[])
  assert.throws(()=>parseScenes(original,second.replace('| 117 | 6 |','| 999 | 6 |')))
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
 const runs=[run(1),run(5)]
-console.log('# 생활 소식 1·2집 · 30일 가속 결과\n')
-console.log('원고 001~148의 조건을 개별적으로 구성해 148건 모두 후보에 들어오는지 확인했습니다. 아래 표는 별도 시뮬레이션에서 실제로 선택된 결과입니다.\n')
+console.log('# 생활 소식 1~3집 · 30일 가속 결과\n')
+console.log('원고 001~248의 조건을 개별적으로 구성해 248건 모두 후보에 들어오는지 확인했습니다. 아래 표는 별도 시뮬레이션에서 실제로 선택된 결과입니다.\n')
 console.log('| 인물 | 총 소식 | 발견한 원고 | 조건 미충족 | 후보 중 미선택 | 반복 간격 중앙값 | 직전 10건 중복 |')
 console.log('|---|---|---|---|---|---|---|')
 for(const r of runs)console.log(`| ${r.count}명 | ${r.total}건 | ${r.kinds}종 | ${r.missing.length}종 | ${r.skipped.length}종 | ${r.median}시간 | ${r.dupes}건 |`)
-console.log('\n## 2집 추가 전후 비교\n')
+console.log('\n## 3집 추가 전후 비교\n')
 console.log('같은 조건에서 시드 706~715를 각각 적용한 10회 평균입니다. 마지막 7일은 24~30일에 처음 등장한 원고 수입니다.\n')
 console.log('| 인물 | 원고 | 30일 첫 발견 | 마지막 7일 첫 발견 | 새 발견이 없던 날 |')
 console.log('|---|---|---|---|---|')

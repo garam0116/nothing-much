@@ -232,6 +232,7 @@ time{white-space:nowrap}
 .story{text-align:left;color:var(--ink)}
 .count{color:#b45b26;font-size:13px}
 .byline{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
+.attachment{background:#faf1de;padding:8px;color:#81532d;overflow-wrap:anywhere}
 .stamp{font-size:12px;font-variant-numeric:tabular-nums}
 .post .byline{flex-direction:column;align-items:end;max-width:115px;overflow-wrap:anywhere}
 .letter .byline{margin-top:6px}
@@ -509,7 +510,7 @@ function evening(p, post) {
  const has=(field,term)=>Array.isArray(p[field]) ? p[field].includes(term)
   : p[field]?.split(/[,，]/).some(v=>v.trim()===term)
  const comment=judge('072',{initiates:p.initiates,hesitates:p.hesitates,...post})
- const quote=({'존댓말':'끝나고 한 번 더 들었어요.','반말':'끝나고 한 번 더 들었어.','짧게':'두 번 들었어요.'})[p.style] || '끝나고 한 번 더 들었어요.'
+ const quote=({'존댓말':'끝나고 한 번 더 들었어요.','반말':'끝나고 한 번 더 들었어.','짧게':'두 번 들었어요.'})[p.style==='반말'&&post.mutualInformal!==true?'존댓말':p.style] || '끝나고 한 번 더 들었어요.'
  const entries=[]
  function add(id,title,weight,text,why){
   if(weight>0)entries.push({id,title,weight,text:who+' '+text,why})
@@ -528,7 +529,7 @@ function evening(p, post) {
   const subject=p.mbti?.[1]==='N'?'언젠가 열 공연':p.mbti?.[1]==='S'?'내일 장보기':'주말 산책'
   add('habits','계획',1+Math.abs(p.plan-3)/2,subject+'에 대해 '+(p.plan>3?'준비 목록을 세 줄 적었습니다.':p.plan<3?'한참 생각하다가 일단 과자를 뜯었습니다.':'달력에 한 줄 적었습니다.'),'계획성 '+p.plan+'/5')
  }
- add('072','첫 댓글',comment.weight*visit*frequency(p.reply),(name==='유이'?'로빈':'유이')+'의 연주에 댓글을 달았습니다. “'+quote+'”',
+ add('072','첫 댓글',comment.weight*visit*frequency(p.reply),(name==='유이'?'로빈':'유이')+'의 연주 녹음에 댓글을 달았습니다. “'+quote+'”',
  (p.visit!=null?'방문 × 댓글 '+p.reply+'/5 · ':'')+(p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음'))
  const bread=has('likes','빵')
  add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')
@@ -894,7 +895,7 @@ $('#clearForm').onclick=()=>{load(active,true);fields.name.focus()}
 
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-function parseScenes(source,volumeTwo){
+function parseScenes(source,volumeTwo,volumeThree){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -907,18 +908,31 @@ function parseScenes(source,volumeTwo){
  if(Object.keys(scenes).length!==100)throw Error('원고 수 확인')
  if(volumeTwo!==undefined){
   const texts=new Set(Object.values(scenes))
+  const [personal,board='']=(volumeThree??'').split('## 공개 글과 답글')
   let next=101
-  for(const line of volumeTwo.split('\n')){
+  for(const line of [volumeTwo,personal].join('\n').split('\n')){
    const [,id,when,text,parent,delay]=line.split('|').map(s=>s.trim())
    if(!/^\d+$/.test(id))continue
    if(id!==sceneId(next++)||!['아침','외출','집','부엌','밤'].includes(when)
     ||!text||texts.has(text)||!text.endsWith('.')
     ||(parent==='-'?delay!=='-':!scenes[parent]||!/^\d+$/.test(delay)||+delay<1))
-    throw Error('2집 원고 확인 '+id)
+    throw Error('일상 원고 확인 '+id)
    texts.add(text)
    scenes[id]={when,text,parent:parent==='-'?null:+parent,delay:+delay||0}
   }
-  if(next!==149)throw Error('2집 번호 확인')
+  if(next!==(volumeThree?209:149))throw Error('일상 번호 확인')
+  if(volumeThree){
+   for(const line of board.split('\n')){
+    const [,id,title,media,body,reply,quote]=line.split('|').map(s=>s.trim())
+    if(!/^\d+$/.test(id))continue
+    if(+id!==next++||+reply!==+id+20||!title||!['-','사진','녹음'].includes(media)
+     ||!body||!quote||texts.has(body)||texts.has(quote))throw Error('게시판 원고 확인 '+id)
+    texts.add(body);texts.add(quote)
+    scenes[id]={title,media,body,text:'자유게시판에 ‘'+title+'’ 글을 올렸습니다.'}
+    scenes[reply]={parent:+id,quote,text:'‘'+title+'’ 글에 댓글을 남겼습니다. “'+quote+'”'}
+   }
+   if(next!==229)throw Error('게시판 번호 확인')
+  }
  }
  return scenes
 }
@@ -934,7 +948,7 @@ const activities={
 }
 const weightFor=v=>[0,0,.5,1,1.5,2][v??3]
 function life(){
- return {last:{},paired:{},plays:{},practice:0}
+ return {last:{},paired:{},posts:{},plays:{},practice:0}
 }
 function withPartner(n,text,name){
  if(!partnerScenes.has(n))return text
@@ -957,7 +971,7 @@ function candidates(scenes,p,people,c){
   if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
   const number=sceneId(n)
   const text=n>100?scenes[number].text:withPartner(n,scenes[number],q?.name)
-  options.push({number,text,other:q?.id,weight:weight*(had(n)?1:2)})
+  options.push({number,text,other:q?.id,media:scenes[number].media,weight:weight*(had(n)?1:2)})
  }
  for(const n of [1,2,3,4,5,9])add(n,morning)
  add(6,night);add(7,night);add(8,morning&&c.weekend);add(10,h>=4&&h<7)
@@ -992,30 +1006,43 @@ function candidates(scenes,p,people,c){
   if(q.id===p.id)continue
   const t=q.life, same=p.home===q.home&&out, pair=s.paired[q.id]||{}
   const reverse=t.paired[p.id]||{}
+  const together=same&&c.withPerson===q.id
+  const known=together&&(pair.met||reverse.met)
   const first=t.post?.first===p.id, mine=s.post?.first===q.id
-  const social={pair:true,visible:true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
+  const social={pair:true,visible:t.post?.audio===true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
    initiates:p.approach>3,hesitates:p.approach<3}
   add(72,t.post,visit*weightFor(p.reply)*judge('072',social).weight,q)
   add(73,mine&&visit&&s.post.read&&!s.post.saved,1,q)
-  add(81,same&&c.cafe,1,q);add(82,same&&!pair.loan,1,q)
+  add(81,known&&c.cafe,1,q);add(82,known&&!pair.loan,1,q)
   add(83,reverse.loan?.finished&&c.friday&&!reverse.loan.discussed,1,q)
-  add(84,same,1,q)
-  add(85,first&&visit&&t.post.open&&!pair.request,1,q)
-  add(86,reverse.request?.recorded&&!reverse.request.sent,1,q)
-  add(87,same&&c.quarrel===q.id&&pair.orange==null,1,q)
-  add(88,same&&reverse.orange!=null&&c.minute-reverse.orange<=30,1,q)
+  add(84,known&&c.walking,1,q)
+  add(85,first&&t.post.open&&!pair.request,visit*weightFor(p.reply),q)
+  add(86,reverse.request?.read&&reverse.request.recorded&&!reverse.request.sent,1,q)
+  add(87,known&&c.quarrel===q.id&&pair.orange==null,1,q)
+  add(88,known&&reverse.orange!=null&&c.minute-reverse.orange<=30,1,q)
   add(89,c.call===q.id,1,q)
-  add(90,same&&(first||mine)&&!pair.met&&!reverse.met,1,q)
+  add(90,together&&c.exchangedNames&&(first&&t.post.read||mine&&s.post.read)&&!pair.met&&!reverse.met,1,q)
   add(92,had(31)&&mine&&s.post.saved&&c.practice&&c.slump,1,q)
-  add(98,pair.request?.sent&&morning&&c.rain,1,q)
+  add(98,pair.request?.sent&&pair.request.playable&&morning&&c.rain,1,q)
   add(99,pair.loan?.returned&&pair.loan.diagram&&!pair.loan.found,1,q)
   add(100,pair.greeting&&day-pair.greeting.day>=7&&pair.greeting.text===c.greeting,1,q)
+ }
+ // One copy of each authored thread per world. Readers belong to that exact post.
+ if(scenes['209']){
+  for(let n=209;n<=228;n++){
+   const owner=people.find(q=>q.life.posts[n])
+   if(!owner)add(n,true,write*.35)
+   else {
+    const post=owner.life.posts[n]
+    add(n+20,owner.id!==p.id&&post.media===scenes[n].media&&post.readers.has(p.id)&&post.reply==null,visit*weightFor(p.reply)*3,owner)
+   }
+  }
  }
  if(scenes['101']){
   const active={아침:morning,외출:out,집:c.activities?.includes('housework'),부엌:c.activities?.includes('kitchen'),밤:night}
   // Keep each setup until its owner sees the follow-up. A new cycle needs a fresh setup.
   const pending=new Set()
-  for(let n=101;n<=148;n++){
+  for(let n=101;n<=(scenes[149]?208:148);n++){
    const {when,parent,delay}=scenes[sceneId(n)]
    if(parent){
     if(!had(parent)||had(n)&&s.last[n]>=s.last[parent])continue
@@ -1040,18 +1067,20 @@ function applyScene(event,p,people,c){
  const n=Number(event.number), s=p.life, day=c.minute/1440
  const q=people.find(x=>x.id===event.other)
  const pair=q&&(s.paired[q.id]??={}),reverse=q&&(q.life.paired[p.id]??={})
+ if(n>=209&&n<=228)s.posts[n]={media:event.media,readers:new Set()}
+ if(n>=229)q.life.posts[n-20].reply=p.id
  s.last[n]=day
  switch(n){
   case 34:s.recording=true;break
   case 31:s.balance=c.wallet-c.price;break
-  case 71:s.post={open:true};break
+  case 71:s.post={open:true,audio:true};break
   case 72:q.life.post.first=p.id;break
   case 73:s.post.saved=true;break
   case 75:s.photoChanged=false;break
   case 82:pair.loan={day};break
   case 83:reverse.loan.discussed=true;break
   case 85:pair.request={day};break
-  case 86:reverse.request.sent=true;break
+  case 86:reverse.request.sent=true;reverse.request.playable=true;break
   case 87:pair.orange=c.minute;break
   case 88:delete reverse.orange;break
   case 90:pair.met=true;break
@@ -1066,11 +1095,20 @@ function prepare(p,people,c){
  if(s.post?.first!=null&&p.visit!==1&&c.read)s.post.read=true
  for(const q of people){
   if(q===p)continue
-  if(q.life.post&&p.visit!==1&&c.listen)s.plays[q.id]=(s.plays[q.id]||0)+1
+  if(p.visit!==1&&c.read){
+   for(const post of Object.values(q.life.posts)){
+    if(post.reply!=null)continue
+    if(post.media==='녹음'&&!c.listen)continue
+    if(post.media==='사진'&&!c.viewPhoto)continue
+    post.readers.add(p.id)
+   }
+  }
+  if(q.life.post?.audio&&p.visit!==1&&c.listen)s.plays[q.id]=(s.plays[q.id]||0)+1
   const pair=q.life.paired[p.id]
-  if(pair?.request&&c.practice&&c.minute/1440>pair.request.day)pair.request.recorded=true
+  if(pair?.request&&p.visit!==1&&c.read)pair.request.read=true
+  if(pair?.request?.read&&c.practice&&c.minute/1440>pair.request.day)pair.request.recorded=true
   if(pair?.loan&&c.read&&c.minute/1440-pair.loan.day>=1)pair.loan.finished=true
-  if(pair?.loan?.discussed&&!pair.loan.returned&&c.returnBook&&p.home===q.home){
+  if(pair?.loan?.discussed&&!pair.loan.returned&&c.returnBook&&c.withPerson===q.id&&p.home===q.home){
    pair.loan.returned=true
    pair.loan.diagram=c.diagram
   }
@@ -1098,7 +1136,7 @@ function context(p,minute,random=Math.random){
  return {minute,hour,activities,weekend:['Sat','Sun'].includes(clock.weekday),friday:clock.weekday==='Fri',
   rain,afterRain:day%5===3,baking:chance(.2),concert:chance(.06),karaoke:chance(.08),
   practice:chance(.6),slump:chance(.3),pick:chance(.15),photography:p.hobbies?.includes('사진'),
-  read:chance(.6),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
+  read:chance(.6),viewPhoto:chance(.7),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
   exam:p.education?.includes('재학')&&chance(.25),payday:day===19,
   meeting:p.job==='회사원'&&chance(.4),overtime:chance(.2),vacationTomorrow:day===24,
   ...p.resources}
@@ -1122,16 +1160,17 @@ const samples=[
 ]
 // Each post owns its comments. Personal notes stay on the profile.
 const examplesBoard=[
- [1,'평소에 여기 빵 올리시는 분 오늘 쉬시나요?','오늘도 빵 사진 보고 점심 먹으려고 했는데요.',[[3,'오늘 월요일인데요. 그 집 월요일에 쉬어요.'],[1,'아. 그럼 저도 이제 밥 먹을게요.']]],
- [2,'소리 작게 해 주세요','처음부터 끝까지 한 번도 안 틀리고 쳤어요. 맨 끝에 한숨은 못 잘랐어요.',[[1,'끝나고 한 번 더 들었어요.']]],
+ [1,'어제 올라온 식빵 사진을 찾습니다','점심 먹으면서 다시 보려는데 제목이 기억 안 나네요.',[[3,'‘어제 구운 식빵입니다’로 검색해 보세요.'],[1,'찾았어요. 감사합니다. 이제 밥 먹을게요.']]],
+ [2,'소리 작게 해 주세요','처음으로 한 곡을 끝까지 쳤어요. 끝에 한숨만 잘라 냈습니다. 신청곡도 받을게요.',[[1,'끝나고 한 번 더 들었어요.']]],
  [3,'냉장고에 이름 쓸 때 무슨 펜 쓰세요?','물기가 있어서 자꾸 지워져요.',[[0,'저는 마스킹 테이프에 써서 붙여요.']]],
  [4,'책갈피로 쓰던 영수증을 찾습니다','어느 책에 끼웠는지 기억이 안 나서 책을 전부 흔들어 보고 있어요.',[]],
- [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'내일도 올려 주시나요?']]],
+ [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'빵 결이 참 고와요. 내일도 올려 주시나요?']]],
  [0,'오늘은 집에서 구웠어요','여섯 장 중에 이게 제일 잘 나왔습니다.',[]]
 ]
 // Minutes from July 6, 22:14 KST. Preserve original registration times on redraw.
-const sampleTimes=[[-12,-8,-4],[-76*1440-50,-76*1440-41],[-85,-78],[-120],[-1440],[1]]
+const sampleTimes=[[-12,-8,-4],[-76*1440-50,-76*1440-41],[-85,-78],[-120],[-1440,-1435],[1]]
 examplesBoard.forEach((entry,i)=>{
+ entry[5]=[null,'녹음 · 첫 연주.mp3',null,null,'사진 · 식빵.jpg','사진 · 오늘의 빵.jpg'][i]
  entry[4]=sampleTimes[i][0]
  entry[3].forEach((comment,j)=>comment.push(sampleTimes[i][j+1]))
 })
@@ -1152,14 +1191,14 @@ const cast=samples.map(([name,home,action,bio],id)=>({name,home,action,bio,photo
 function createWorld(people){
  return {people,threads:people.length?examplesBoard:[],tick:0,log:people.map((p,i)=>({id:p.id,text:p.action,at:-i*3}))}
 }
-const dailyScenes={"100":"로빈과의 지난 대화를 올려 봤습니다. 그때도 같은 안부를 물었습니다.","101":{"when":"아침","text":"자고 일어나니 손등에 이불의 꽃무늬가 찍혀 있었습니다.","parent":null,"delay":0},"102":{"when":"아침","text":"전날 밤에 골라 둔 옷을 옷장에 도로 걸었습니다.","parent":null,"delay":0},"103":{"when":"아침","text":"세수를 하다 팔꿈치에서 떨어지는 물을 다른 손으로 받았습니다.","parent":null,"delay":0},"104":{"when":"아침","text":"현관에 작은 접시를 두고 열쇠를 올려놨습니다.","parent":null,"delay":0},"105":{"when":"아침","text":"알람이 울리기 1분 전에 눈을 떴습니다. 울릴 때까지 기다렸습니다.","parent":null,"delay":0},"106":{"when":"아침","text":"창문을 열고 밖에 나가는 사람들이 뭘 입었는지 봤습니다.","parent":null,"delay":0},"107":{"when":"아침","text":"토스트를 기다리는 동안 부엌 바닥의 타일을 셌습니다.","parent":null,"delay":0},"108":{"when":"아침","text":"비누 두 조각을 물에 적셔 힘껏 붙였습니다.","parent":null,"delay":0},"109":{"when":"외출","text":"공사장 가림막에 난 작은 창으로 안을 들여다봤습니다.","parent":null,"delay":0},"110":{"when":"외출","text":"길에서 주운 장갑 한 짝을 울타리 위에 끼워 뒀습니다.","parent":null,"delay":0},"111":{"when":"외출","text":"시장에서 귤을 샀습니다. 집에 가는 길에 두 개를 먹었습니다.","parent":null,"delay":0},"112":{"when":"외출","text":"가게 유리문을 당겼다가 밀었다가 옆으로 열었습니다.","parent":null,"delay":0},"113":{"when":"외출","text":"횡단보도 건너편에서 자기와 같은 가방을 멘 사람을 봤습니다.","parent":null,"delay":0},"114":{"when":"외출","text":"골목 끝에 새로 생긴 가게의 영업시간을 찍어 왔습니다.","parent":null,"delay":0},"115":{"when":"외출","text":"걷다가 가방 안에서 나는 소리에 맞춰 걸음을 바꿨습니다.","parent":null,"delay":0},"116":{"when":"외출","text":"벤치에 앉아 운동장 한 바퀴를 도는 강아지를 지켜봤습니다.","parent":null,"delay":0},"117":{"when":"부엌","text":"파뿌리를 버리려다 유리컵에 물을 받아 담가 뒀습니다.","parent":null,"delay":0},"118":{"when":"부엌","text":"국자를 씻다가 앞치마까지 빨았습니다.","parent":null,"delay":0},"119":{"when":"부엌","text":"냉동실에 넣을 봉지에 오늘 날짜를 큼직하게 썼습니다.","parent":null,"delay":0},"120":{"when":"부엌","text":"밥을 한 숟갈 남겨 뒀다가 프라이팬에 남은 양념을 닦아 먹었습니다.","parent":null,"delay":0},"121":{"when":"집","text":"의자 다리 한쪽에 접은 엽서를 끼웠습니다.","parent":null,"delay":0},"122":{"when":"집","text":"안 쓰는 가방의 주머니에서 동전을 꺼내 자주 쓰는 가방에 넣었습니다.","parent":null,"delay":0},"123":{"when":"집","text":"방문 뒤에 연필로 자기 키를 표시했습니다.","parent":null,"delay":0},"124":{"when":"집","text":"충전기에 어느 기기 것인지 적은 종이를 붙였습니다.","parent":null,"delay":0},"125":{"when":"밤","text":"책을 읽다 눈이 감겨서 읽던 줄에 손가락을 얹었습니다.","parent":null,"delay":0},"126":{"when":"밤","text":"잠이 안 와서 내일 아침에 들을 노래를 골랐습니다.","parent":null,"delay":0},"127":{"when":"밤","text":"불을 끄고 나서야 천장에 붙어 있는 야광별 하나를 발견했습니다.","parent":null,"delay":0},"128":{"when":"밤","text":"불 꺼진 창문에 비친 자기 얼굴과 눈이 마주쳤습니다.","parent":null,"delay":0},"129":{"when":"밤","text":"베개 옆에 물을 한 컵 떠다 놨습니다.","parent":null,"delay":0},"130":{"when":"밤","text":"휴대폰 메모장에 꿈에서 가 본 집의 평면도를 그렸습니다.","parent":null,"delay":0},"131":{"when":"밤","text":"누워서 이불 속으로 들어온 바람이 어디서 새는지 찾았습니다.","parent":null,"delay":0},"132":{"when":"밤","text":"잠들기 전에 내일 입을 옷을 의자에 걸쳐 놨습니다.","parent":null,"delay":0},"133":{"when":"집","text":"현관 접시에 단추와 영수증이 쌓였습니다. 열쇠는 문에 꽂혀 있었습니다.","parent":104,"delay":4},"134":{"when":"아침","text":"어제까지 한 덩어리였던 비누가 손바닥에서 둘로 갈라졌습니다.","parent":108,"delay":2},"135":{"when":"외출","text":"울타리에 끼워 둔 장갑이 사라진 걸 보고 걸음을 잠깐 늦췄습니다.","parent":110,"delay":1},"136":{"when":"외출","text":"새 가게 앞에서 영업시간 사진을 다시 열었습니다. 오늘이 휴무였습니다.","parent":114,"delay":2},"137":{"when":"부엌","text":"유리컵에서 자란 파를 가위로 잘라 달걀 위에 뿌렸습니다.","parent":117,"delay":6},"138":{"when":"부엌","text":"얼린 봉지에 적힌 날짜는 읽을 수 있었습니다. 내용물은 녹여 봐야 합니다.","parent":119,"delay":5},"139":{"when":"집","text":"의자 밑에서 삐져나온 엽서에 적힌 안부를 읽었습니다.","parent":121,"delay":3},"140":{"when":"집","text":"방문 뒤 키 표시 옆에 맨발로 다시 잰 키를 그었습니다.","parent":123,"delay":1},"141":{"when":"아침","text":"밤에 골라 둔 노래를 전주만 듣고 넘겼습니다.","parent":126,"delay":1},"142":{"when":"밤","text":"야광별이 더 있나 싶어 불을 켜고 천장을 꼼꼼히 살폈습니다.","parent":127,"delay":1},"143":{"when":"집","text":"꿈에서 본 집의 평면도에 화장실을 그려 넣었습니다.","parent":130,"delay":2},"144":{"when":"아침","text":"의자에 걸어 둔 옷을 입고 등판에 난 주름을 손으로 폈습니다.","parent":132,"delay":1},"145":{"when":"집","text":"색깔순으로 정리했던 책장에서 파란색 책만 한 칸을 더 차지했습니다.","parent":23,"delay":7},"146":{"when":"집","text":"자로 재던 새잎이 자보다 길어졌습니다.","parent":26,"delay":10},"147":{"when":"집","text":"작은 상자를 꺼내려고 큰 상자 세 개를 열었습니다.","parent":28,"delay":2},"148":{"when":"집","text":"미뤄 둔 퍼즐 한 조각을 끼우고 완성한 그림을 한참 봤습니다.","parent":70,"delay":1},"001":"베개를 뒤집고 차가운 쪽에 뺨을 댔습니다.","002":"거울에 낀 김을 눈높이만큼만 닦았습니다.","003":"오늘 입을 양말을 발로 집었습니다.","004":"알람 이름을 ‘택시비’로 바꿨습니다.","005":"치약을 끝까지 짜려고 칫솔 손잡이로 밀었습니다.","006":"내일 아침에 먹을 빵을 생각하며 잠들었습니다.","007":"잠결에 들은 멜로디를 흥얼거려 녹음했습니다.","008":"눈을 뜬 채로 한 시간째 늦잠을 자고 있습니다.","009":"꿈에서 배운 요리법을 적었습니다. 재료에 계단이 들어갑니다.","010":"커튼 틈으로 날이 밝는 걸 끝까지 지켜봤습니다.","011":"달걀말이의 양 끝을 요리사의 몫으로 정했습니다.","012":"복숭아를 싱크대 앞에 서서 먹었습니다.","013":"마늘 한 쪽이라는 문장을 읽고 여섯 쪽을 다졌습니다.","014":"얼음 틀에 남은 커피를 부었습니다.","015":"우유에 커피 얼음을 띄웠습니다. 한참을 기다려야 했습니다.","016":"방울토마토로 반찬이 굴러다니는 걸 막았습니다.","017":"처음 구운 빵의 단면을 사진으로 남겼습니다.","018":"간을 보다 밥을 한 공기 먹었습니다.","019":"잼병에 우유를 붓고 뚜껑을 닫아 흔들었습니다.","020":"냉장고 안을 찍었습니다. 조명이 꽤 잘 나왔습니다.","021":"소파를 밀었습니다. 잃어버린 동전으로 커피를 사도 되겠습니다.","022":"혼자 남은 양말끼리 짝을 지어 줬습니다.","023":"책을 색깔순으로 꽂았습니다. 찾는 데는 시간이 좀 걸립니다.","024":"새집에서 제일 먼저 시계부터 걸었습니다.","025":"물에 불려 둔 냄비에 물을 더 부었습니다.","026":"새잎의 길이를 자로 쟀습니다.","027":"집 안의 시계를 전부 맞췄습니다. 전자레인지만 내일입니다.","028":"튼튼한 상자를 보관할 상자를 찾고 있습니다.","029":"셔츠에 다른 색 단추를 달았습니다.","030":"창틀에 떨어지는 빗소리에 맞춰 책상을 두드렸습니다.","031":"중고 기타를 샀습니다. 케이스에 낯선 밴드의 스티커가 붙어 있습니다.","032":"기타 안에 빠진 피크를 꺼내려고 한참 흔들었습니다.","033":"손끝에 생긴 줄 자국을 엄지로 문질렀습니다.","034":"처음으로 한 곡을 끝까지 쳤습니다. 곡이 끝난 뒤에도 한동안 자세를 풀지 않았습니다.","035":"녹음 끝에 들어간 자기 한숨을 잘라냈습니다.","036":"오른쪽 이어폰을 빼고 숨은 화음을 찾았습니다.","037":"공연 표를 휴대폰 케이스 안쪽에 넣었습니다.","038":"반주가 시작되자 생각보다 높은 노래라는 걸 깨달았습니다.","039":"신청곡이 나오자 볼륨을 올리려다 꺼 버렸습니다.","040":"곡 제목부터 정했습니다. 벌써 세 번째 제목입니다.","041":"물웅덩이에 비친 간판을 거꾸로 읽었습니다.","042":"창문에 비친 자기 뒤로 역 이름을 확인했습니다.","043":"처음 보는 골목으로 들어갔다가 늘 가던 빵집 옆문을 발견했습니다.","044":"빵집 옆문으로 나와 신호등 두 개를 건너뛰었습니다.","045":"다리 위에서 종이배가 반대편으로 나오길 기다렸습니다.","046":"하차 버튼을 누르려다 이미 켜진 불을 살짝 만졌습니다.","047":"눈 위에 찍힌 새 발자국을 따라 걸었습니다.","048":"자전거 바구니에 떨어진 꽃잎을 태운 채 출발했습니다.","049":"야마노테선을 한 바퀴 돌아 제자리로 왔습니다.","050":"이층 버스 맨 앞자리에 앉아 잠깐 운전하는 시늉을 했습니다.","051":"새 수첩 첫 장을 비워 두고 두 번째 장부터 썼습니다.","052":"출근하는 기분을 내려고 동네를 한 바퀴 돌고 돌아왔습니다.","053":"책갈피로 쓰인 기차표를 분실물 봉투에 넣었습니다.","054":"공부 계획표에 계획표 만든 시간도 포함했습니다.","055":"외국어로 혼잣말을 하다가 대답할 단어를 찾아봤습니다.","056":"첫 월급 명세서를 반듯하게 접어 서랍에 넣었습니다.","057":"손을 들어 발언을 신청했습니다. 화면에는 손목까지만 나왔습니다.","058":"사무실 조명이 꺼질 때마다 양팔을 휘저었습니다.","059":"합격자 명단에서 자기 이름을 손가락으로 짚고 다시 읽었습니다.","060":"퇴근 인사를 평소보다 한 옥타브 높게 했습니다.","061":"시필용 종이에 오늘 날짜를 열두 번 썼습니다.","062":"헌책 사이에서 바다 사진 한 장을 발견했습니다.","063":"지도에서 사진 속 등대와 닮은 곳에 표시를 남겼습니다.","064":"양쪽 손목 중 어디가 더 마음에 드는지 잊었습니다.","065":"목도리를 뜨다 말고 지금 길이로 쓸 방법을 고민했습니다.","066":"엔딩 크레디트에서 자기와 같은 성을 찾았습니다.","067":"같은 벤치를 계절마다 한 번씩 찍기로 했습니다.","068":"네 장을 나란히 놓고 벤치가 한 번 바뀐 걸 알아챘습니다.","069":"찻잎이 펴지는 동안 컵 옆에 턱을 괴었습니다.","070":"마지막 한 조각을 끼우는 일을 내일로 미뤘습니다.","071":"게시판에 첫 연주를 올렸습니다. 제목은 ‘소리 작게 해 주세요’입니다.","072":"유이의 연주에 댓글을 달았습니다. “끝나고 한 번 더 들었어요.”","073":"로빈의 댓글을 캡처했습니다.","074":"질문을 쓰다 답을 알아냈습니다. 해결 방법까지 적어 올렸습니다.","075":"새 사진이 작게 보일 때 어떤지 보려고 옛 댓글을 찾았습니다.","076":"붕어빵을 어디부터 먹는지 투표를 열었습니다. 지느러미도 후보입니다.","077":"초안 열한 개를 발견했습니다. 열 개가 같은 인사말로 시작합니다.","078":"자기 글을 추천한 사람이 누군지 궁금해하다가 직접 눌렀던 기억이 났습니다.","079":"숟가락에 비친 얼굴을 가리고 음식 사진을 올렸습니다.","080":"갈 곳을 잃은 답글을 메모장에 붙여 넣었습니다.","081":"유이의 커피에 넣을 시럽을 따로 챙겼습니다.","082":"민수에게 책을 빌려주며 결말 얘기는 금요일부터 해 달라고 했습니다.","083":"유이에게 “이제 말해도 돼?”라고 보냈습니다.","084":"민수의 풀린 신발 끈을 보고 자기 걸음도 늦췄습니다.","085":"유이에게 비 오는 날 들을 곡을 부탁했습니다.","086":"로빈에게 게시판에 올리기 전의 연주를 먼저 들려줬습니다.","087":"로빈 쪽으로 귤 한 개를 굴려 보냈습니다.","088":"귤을 까서 반을 민수 앞에 놓았습니다.","089":"민수가 서로 먼저 끊으라고 한 뒤 나란히 조용해졌습니다.","090":"유이가 서로를 게시판 별명으로 불렀습니다.","091":"처음 기타를 샀을 때 붙어 있던 스티커의 밴드를 찾아 들었습니다.","092":"예전에 저장한 로빈의 댓글을 다시 읽었습니다.","093":"옛 월급 명세서 뒷면에 적힌 장보기 목록을 발견했습니다.","094":"배송지 목록에서 예전 집 주소를 한참 바라봤습니다.","095":"희미해진 공연 표의 날짜를 연필로 덧썼습니다.","096":"잠결에 녹음한 멜로디를 새 곡의 첫 소절로 썼습니다.","097":"사진 찍던 날의 날씨보다 점심 메뉴를 먼저 떠올렸습니다.","098":"비 오는 아침에 유이가 보내 준 곡을 틀었습니다.","099":"돌려받은 책을 펴자 민수가 그린 인물 관계도가 떨어졌습니다."}
+const dailyScenes={"100":"로빈과의 지난 대화를 올려 봤습니다. 그때도 같은 안부를 물었습니다.","101":{"when":"아침","text":"자고 일어나니 손등에 이불의 꽃무늬가 찍혀 있었습니다.","parent":null,"delay":0},"102":{"when":"아침","text":"전날 밤에 골라 둔 옷을 옷장에 도로 걸었습니다.","parent":null,"delay":0},"103":{"when":"아침","text":"세수를 하다 팔꿈치에서 떨어지는 물을 다른 손으로 받았습니다.","parent":null,"delay":0},"104":{"when":"아침","text":"현관에 작은 접시를 두고 열쇠를 올려놨습니다.","parent":null,"delay":0},"105":{"when":"아침","text":"알람이 울리기 1분 전에 눈을 떴습니다. 울릴 때까지 기다렸습니다.","parent":null,"delay":0},"106":{"when":"아침","text":"창밖으로 지나가는 사람들이 겉옷을 입었는지 살폈습니다.","parent":null,"delay":0},"107":{"when":"아침","text":"토스트를 기다리는 동안 부엌 바닥의 타일을 셌습니다.","parent":null,"delay":0},"108":{"when":"아침","text":"비누 두 조각을 물에 적셔 힘껏 붙였습니다.","parent":null,"delay":0},"109":{"when":"외출","text":"공사장 가림막에 난 작은 창으로 안을 들여다봤습니다.","parent":null,"delay":0},"110":{"when":"외출","text":"길에서 주운 장갑 한 짝을 울타리 위에 끼워 뒀습니다.","parent":null,"delay":0},"111":{"when":"외출","text":"시장에서 귤을 샀습니다. 집에 가는 길에 두 개를 먹었습니다.","parent":null,"delay":0},"112":{"when":"외출","text":"가게 유리문을 당겼다가 밀었다가 옆으로 열었습니다.","parent":null,"delay":0},"113":{"when":"외출","text":"횡단보도 건너편에서 자기와 같은 가방을 멘 사람을 봤습니다.","parent":null,"delay":0},"114":{"when":"외출","text":"골목 끝에 새로 생긴 가게의 영업시간을 찍어 왔습니다.","parent":null,"delay":0},"115":{"when":"외출","text":"걷다가 가방 안에서 나는 소리에 맞춰 걸음을 바꿨습니다.","parent":null,"delay":0},"116":{"when":"외출","text":"벤치에 앉아 운동장 한 바퀴를 도는 강아지를 지켜봤습니다.","parent":null,"delay":0},"117":{"when":"부엌","text":"파뿌리를 버리려다 유리컵에 물을 받아 담가 뒀습니다.","parent":null,"delay":0},"118":{"when":"부엌","text":"국자를 씻다가 앞치마까지 빨았습니다.","parent":null,"delay":0},"119":{"when":"부엌","text":"냉동실에 넣을 봉지에 오늘 날짜를 큼직하게 썼습니다.","parent":null,"delay":0},"120":{"when":"부엌","text":"밥을 한 숟갈 남겨 뒀다가 프라이팬에 남은 양념을 닦아 먹었습니다.","parent":null,"delay":0},"121":{"when":"집","text":"의자 다리 한쪽에 접은 엽서를 끼웠습니다.","parent":null,"delay":0},"122":{"when":"집","text":"안 쓰는 가방의 주머니에서 동전을 꺼내 자주 쓰는 가방에 넣었습니다.","parent":null,"delay":0},"123":{"when":"집","text":"방문 뒤에 연필로 자기 키를 표시했습니다.","parent":null,"delay":0},"124":{"when":"집","text":"충전기에 어느 기기 것인지 적은 종이를 붙였습니다.","parent":null,"delay":0},"125":{"when":"밤","text":"책을 읽다 눈이 감겨서 읽던 줄에 손가락을 얹었습니다.","parent":null,"delay":0},"126":{"when":"밤","text":"잠이 안 와서 내일 아침에 들을 노래를 골랐습니다.","parent":null,"delay":0},"127":{"when":"밤","text":"불을 끄고 나서야 천장에 붙어 있는 야광별 하나를 발견했습니다.","parent":null,"delay":0},"128":{"when":"밤","text":"불 꺼진 창문에 비친 자기 얼굴과 눈이 마주쳤습니다.","parent":null,"delay":0},"129":{"when":"밤","text":"베개 옆에 물을 한 컵 떠다 놨습니다.","parent":null,"delay":0},"130":{"when":"밤","text":"휴대폰 메모장에 꿈에서 가 본 집의 평면도를 그렸습니다.","parent":null,"delay":0},"131":{"when":"밤","text":"누워서 이불 속으로 들어온 바람이 어디서 새는지 찾았습니다.","parent":null,"delay":0},"132":{"when":"밤","text":"잠들기 전에 내일 입을 옷을 의자에 걸쳐 놨습니다.","parent":null,"delay":0},"133":{"when":"집","text":"현관 접시에 단추와 영수증이 쌓였습니다. 열쇠는 문에 꽂혀 있었습니다.","parent":104,"delay":4},"134":{"when":"아침","text":"쓰던 비누가 손바닥에서 둘로 갈라졌습니다.","parent":108,"delay":2},"135":{"when":"외출","text":"울타리에 끼워 둔 장갑이 사라진 걸 보고 걸음을 잠깐 늦췄습니다.","parent":110,"delay":1},"136":{"when":"외출","text":"새 가게 앞에서 영업시간 사진을 다시 열었습니다. 오늘이 휴무였습니다.","parent":114,"delay":2},"137":{"when":"부엌","text":"유리컵에서 자란 파를 가위로 잘라 달걀 위에 뿌렸습니다.","parent":117,"delay":6},"138":{"when":"부엌","text":"얼린 봉지에 적힌 날짜는 읽을 수 있었습니다. 내용물은 녹여 봐야 합니다.","parent":119,"delay":5},"139":{"when":"집","text":"의자 밑에서 삐져나온 엽서에 적힌 안부를 읽었습니다.","parent":121,"delay":3},"140":{"when":"집","text":"방문 뒤 키 표시 옆에 맨발로 다시 잰 키를 그었습니다.","parent":123,"delay":1},"141":{"when":"아침","text":"밤에 골라 둔 노래를 전주만 듣고 넘겼습니다.","parent":126,"delay":1},"142":{"when":"밤","text":"야광별이 더 있나 싶어 불을 켜고 천장을 꼼꼼히 살폈습니다.","parent":127,"delay":1},"143":{"when":"집","text":"꿈에서 본 집의 평면도에 화장실을 그려 넣었습니다.","parent":130,"delay":2},"144":{"when":"아침","text":"의자에 걸어 둔 옷을 입고 등판에 난 주름을 손으로 폈습니다.","parent":132,"delay":1},"145":{"when":"집","text":"색깔순으로 정리했던 책장에서 파란색 책만 한 칸을 더 차지했습니다.","parent":23,"delay":7},"146":{"when":"집","text":"자로 재던 새잎이 자보다 길어졌습니다.","parent":26,"delay":10},"147":{"when":"집","text":"작은 상자를 꺼내려고 큰 상자 세 개를 열었습니다.","parent":28,"delay":2},"148":{"when":"집","text":"미뤄 둔 퍼즐 한 조각을 끼우고 완성한 그림을 한참 봤습니다.","parent":70,"delay":1},"149":{"when":"아침","text":"셔츠를 다리고 나서야 주머니에서 반듯해진 종이 한 장을 꺼냈습니다.","parent":null,"delay":0},"150":{"when":"외출","text":"동네 우체통에 자기 앞으로 엽서를 부쳤습니다.","parent":null,"delay":0},"151":{"when":"부엌","text":"찻잎 통에 남은 가루를 모아 작은 봉투에 담았습니다.","parent":null,"delay":0},"152":{"when":"집","text":"창가에 햇빛이 드는 자리까지 바닥에 테이프를 붙였습니다.","parent":null,"delay":0},"153":{"when":"밤","text":"잠들기 전에 모르는 단어 하나를 사전에서 찾아 접어 뒀습니다.","parent":null,"delay":0},"154":{"when":"아침","text":"달력에 우산을 챙긴 날마다 파란 동그라미를 치기로 했습니다.","parent":null,"delay":0},"155":{"when":"외출","text":"길에서 주운 열쇠를 근처 안내소에 맡겼습니다.","parent":null,"delay":0},"156":{"when":"부엌","text":"빈 유리병에 레몬 껍질과 설탕을 켜켜이 담았습니다.","parent":null,"delay":0},"157":{"when":"집","text":"자주 입는 바지의 밑단을 접어 시침했습니다.","parent":null,"delay":0},"158":{"when":"밤","text":"새 공책에 어제 들은 소리 세 가지를 적었습니다.","parent":null,"delay":0},"159":{"when":"아침","text":"작은 수건 하나를 말아 신발 뒤축에 끼워 뒀습니다.","parent":null,"delay":0},"160":{"when":"외출","text":"역 앞 증명사진 기계에서 사진을 네 장 뽑았습니다.","parent":null,"delay":0},"161":{"when":"부엌","text":"반죽을 반으로 갈라 한쪽에만 건포도를 넣고 구웠습니다.","parent":null,"delay":0},"162":{"when":"집","text":"안 읽는 책을 한 권 골라 동네 나눔 상자에 넣을 봉투에 담았습니다.","parent":null,"delay":0},"163":{"when":"밤","text":"책상에 앉아 종이 한 장을 오려 별자리를 만들었습니다.","parent":null,"delay":0},"164":{"when":"아침","text":"오늘부터 잔돈은 빈 사탕 통에 모으기로 했습니다.","parent":null,"delay":0},"165":{"when":"외출","text":"버스 창밖으로 본 가게 이름을 손바닥에 적었습니다.","parent":null,"delay":0},"166":{"when":"부엌","text":"밥을 한 끼씩 나눠 얼리면서 하나만 유난히 크게 뭉쳤습니다.","parent":null,"delay":0},"167":{"when":"집","text":"문이 닫힐 때 소리가 나도록 작은 방울을 달았습니다.","parent":null,"delay":0},"168":{"when":"밤","text":"열어 둔 창으로 들려오는 기차 소리를 녹음했습니다.","parent":null,"delay":0},"169":{"when":"아침","text":"머리를 감고 수건으로 귀 뒤의 물기부터 닦았습니다.","parent":null,"delay":0},"170":{"when":"아침","text":"잠옷 차림으로 침대 시트를 갈았습니다.","parent":null,"delay":0},"171":{"when":"아침","text":"신발을 신은 채로 현관에서 팔을 뻗어 불을 껐습니다.","parent":null,"delay":0},"172":{"when":"아침","text":"아침밥을 먹다 말고 숟가락에 비친 앞머리를 눌렀습니다.","parent":null,"delay":0},"173":{"when":"외출","text":"건널목에서 기다리며 보도블록 한 칸 안에 두 발을 모았습니다.","parent":null,"delay":0},"174":{"when":"외출","text":"버스 뒷좌석에 앉아 지나온 길을 한동안 거꾸로 봤습니다.","parent":null,"delay":0},"175":{"when":"외출","text":"시장 한 바퀴를 다 돌고 입구에서 본 사과를 샀습니다.","parent":null,"delay":0},"176":{"when":"외출","text":"회전문을 한 바퀴 더 돌아 건물 밖으로 나왔습니다.","parent":null,"delay":0},"177":{"when":"부엌","text":"김 한 장을 가위로 자르다가 마지막 줄은 그냥 먹었습니다.","parent":null,"delay":0},"178":{"when":"부엌","text":"그릇에 붙은 가격표를 떼다 물을 한 번 더 끓였습니다.","parent":null,"delay":0},"179":{"when":"부엌","text":"두부를 손바닥 위에서 자르는 대신 도마를 꺼냈습니다.","parent":null,"delay":0},"180":{"when":"부엌","text":"귤껍질을 한 줄로 길게 까서 접시 둘레에 둘렀습니다.","parent":null,"delay":0},"181":{"when":"집","text":"돌돌 말리는 포스터 끝에 읽던 책 두 권을 올려놨습니다.","parent":null,"delay":0},"182":{"when":"집","text":"지우개에 붙은 머리카락을 핀셋으로 떼어 냈습니다.","parent":null,"delay":0},"183":{"when":"집","text":"선풍기 앞에 앉아 모서리가 접힌 종이를 한 장씩 폈습니다.","parent":null,"delay":0},"184":{"when":"집","text":"바느질 상자에서 실로 엉킨 가위부터 꺼냈습니다.","parent":null,"delay":0},"185":{"when":"밤","text":"이불을 덮고 양쪽 발로 모서리를 찾아 폈습니다.","parent":null,"delay":0},"186":{"when":"밤","text":"잘 준비를 다 하고 나서야 손톱 하나가 긴 걸 발견했습니다.","parent":null,"delay":0},"187":{"when":"밤","text":"물을 마시러 나왔다가 부엌 시계의 초침을 한 바퀴 지켜봤습니다.","parent":null,"delay":0},"188":{"when":"밤","text":"책을 덮기 전에 다음 장 첫 문장까지만 읽었습니다.","parent":null,"delay":0},"189":{"when":"집","text":"다려진 종이를 물에 살짝 적시자 희미하게 좌석 번호가 보였습니다.","parent":149,"delay":1},"190":{"when":"아침","text":"우편함에서 낯익은 글씨로 쓴 엽서를 꺼냈습니다. 보낸 날보다 이틀 늦게 찍힌 소인을 확인했습니다.","parent":150,"delay":5},"191":{"when":"부엌","text":"모아 둔 찻가루를 반죽에 섞었습니다. 손끝에서 차 향이 났습니다.","parent":151,"delay":2},"192":{"when":"집","text":"창가의 햇빛이 테이프를 손가락 두 마디만큼 지나쳤습니다.","parent":152,"delay":14},"193":{"when":"밤","text":"사전의 접힌 쪽을 펴고 어느 단어를 찾았는지 한참 생각했습니다.","parent":153,"delay":3},"194":{"when":"외출","text":"우산을 두고 나온 걸 깨닫고 달력의 파란 동그라미를 떠올렸습니다.","parent":154,"delay":2},"195":{"when":"외출","text":"안내소에 들러 열쇠 주인이 다녀갔다는 말을 들었습니다.","parent":155,"delay":4},"196":{"when":"부엌","text":"레몬 병을 기울여 바닥에 남은 설탕을 살펴봤습니다.","parent":156,"delay":7},"197":{"when":"집","text":"시침해 둔 바지를 입고 의자에 앉아 길이를 다시 봤습니다.","parent":157,"delay":2},"198":{"when":"밤","text":"공책에 적은 소리 중 하나를 입으로 흉내 내 봤습니다.","parent":158,"delay":6},"199":{"when":"아침","text":"뒤축에 끼워 둔 수건을 빼고 신발에 발을 넣어 봤습니다.","parent":159,"delay":1},"200":{"when":"집","text":"증명사진 한 장을 오려 지갑 속 비어 있던 칸에 넣었습니다.","parent":160,"delay":2},"201":{"when":"아침","text":"건포도가 안 보이는 빵을 반으로 갈랐습니다. 안쪽에 다섯 알이 몰려 있었습니다.","parent":161,"delay":1},"202":{"when":"외출","text":"나눔 상자 앞에서 봉투를 열고 책 사이의 영수증을 뺐습니다.","parent":162,"delay":3},"203":{"when":"밤","text":"오려 둔 종이 뒤에 손전등을 대자 천장에 별이 떴습니다.","parent":163,"delay":1},"204":{"when":"집","text":"사탕 통을 흔들어 보고는 뚜껑을 열어 직접 세어 봤습니다.","parent":164,"delay":9},"205":{"when":"아침","text":"뺨에 두 글자가 찍혀 있었습니다. 손바닥에 적었던 가게 이름입니다.","parent":165,"delay":1},"206":{"when":"부엌","text":"배가 고파서 냉동실에서 제일 큰 밥 뭉치를 골랐습니다.","parent":166,"delay":4},"207":{"when":"밤","text":"문에 달았던 방울 안에 휴지를 조금 밀어 넣었습니다.","parent":167,"delay":2},"208":{"when":"밤","text":"기차 소리를 녹음한 파일에서 창문 닫는 소리만 잘라 냈습니다.","parent":168,"delay":3},"209":{"title":"한 짝만 파는 장갑","media":"-","body":"오른손 장갑만 두 개 남았어요. 한 짝씩도 살 수 있을까요?","text":"자유게시판에 ‘한 짝만 파는 장갑’ 글을 올렸습니다."},"210":{"title":"새벽 배송을 기다리다","media":"-","body":"제가 주문한 건 베개인데 지금 베고 있는 게 갑자기 편하네요.","text":"자유게시판에 ‘새벽 배송을 기다리다’ 글을 올렸습니다."},"211":{"title":"오늘의 식빵 단면","media":"사진","body":"빵에 커다란 구멍이 하나 났어요. 오른쪽 위예요.","text":"자유게시판에 ‘오늘의 식빵 단면’ 글을 올렸습니다."},"212":{"title":"초침 소리 좀 들어 주세요","media":"녹음","body":"시계 두 개를 나란히 놓고 녹음했어요.","text":"자유게시판에 ‘초침 소리 좀 들어 주세요’ 글을 올렸습니다."},"213":{"title":"반납하기 전에","media":"-","body":"도서관 책에서 네 잎 클로버를 찾았어요. 다시 넣어 둘까요?","text":"자유게시판에 ‘반납하기 전에’ 글을 올렸습니다."},"214":{"title":"달걀 한 개로","media":"-","body":"달걀 하나가 남았는데 둘이 먹을 만한 반찬이 있을까요?","text":"자유게시판에 ‘달걀 한 개로’ 글을 올렸습니다."},"215":{"title":"길에서 본 그림자","media":"사진","body":"가로등 그림자가 벽을 넘어가서 찍어 왔습니다.","text":"자유게시판에 ‘길에서 본 그림자’ 글을 올렸습니다."},"216":{"title":"세탁 끝나는 소리","media":"녹음","body":"세탁이 끝날 때 나오는 곡을 휘파람으로 불어 봤습니다.","text":"자유게시판에 ‘세탁 끝나는 소리’ 글을 올렸습니다."},"217":{"title":"버스 맨 앞자리","media":"-","body":"다들 제일 좋아하는 버스 자리가 있으세요? 저는 맨 앞이요.","text":"자유게시판에 ‘버스 맨 앞자리’ 글을 올렸습니다."},"218":{"title":"세 글자짜리 이름","media":"-","body":"화분에 붙일 이름을 찾습니다. 세 글자까지만 들어가요.","text":"자유게시판에 ‘세 글자짜리 이름’ 글을 올렸습니다."},"219":{"title":"단추 색 골라 주세요","media":"사진","body":"두 가지 단추를 소매에 하나씩 얹어 봤어요.","text":"자유게시판에 ‘단추 색 골라 주세요’ 글을 올렸습니다."},"220":{"title":"물 끓기 직전","media":"녹음","body":"주전자에서 나는 소리가 신기해서 십 초만 담아 봤어요.","text":"자유게시판에 ‘물 끓기 직전’ 글을 올렸습니다."},"221":{"title":"연필은 어디까지 쓰세요","media":"-","body":"깎을 때 손으로 잡을 데가 없어졌어요.","text":"자유게시판에 ‘연필은 어디까지 쓰세요’ 글을 올렸습니다."},"222":{"title":"창문에 붙이는 메모","media":"-","body":"해가 들면 글씨가 다 비쳐요. 종이를 바꿔야 할까요?","text":"자유게시판에 ‘창문에 붙이는 메모’ 글을 올렸습니다."},"223":{"title":"접은 종이배","media":"사진","body":"한 장으로 배 두 척을 접어 물에 띄웠습니다.","text":"자유게시판에 ‘접은 종이배’ 글을 올렸습니다."},"224":{"title":"골목의 저녁","media":"녹음","body":"집에 오면서 녹음한 골목 소리입니다.","text":"자유게시판에 ‘골목의 저녁’ 글을 올렸습니다."},"225":{"title":"두꺼운 책 들고 다니기","media":"-","body":"가방에 책을 넣으면 다른 게 하나도 안 들어가요.","text":"자유게시판에 ‘두꺼운 책 들고 다니기’ 글을 올렸습니다."},"226":{"title":"처음 만든 도장","media":"사진","body":"지우개에 제 이름 첫 글자를 새겨서 찍어 봤어요.","text":"자유게시판에 ‘처음 만든 도장’ 글을 올렸습니다."},"227":{"title":"컵 세 개로 친 곡","media":"녹음","body":"컵에 물을 다르게 담고 숟가락으로 쳤어요.","text":"자유게시판에 ‘컵 세 개로 친 곡’ 글을 올렸습니다."},"228":{"title":"마지막 한 칸","media":"-","body":"달력 맨 끝에 빈칸이 하나 있어요. 뭘 적으면 좋을까요?","text":"자유게시판에 ‘마지막 한 칸’ 글을 올렸습니다."},"229":{"parent":209,"quote":"저는 수선집에서 남는 한 짝을 구한 적이 있어요.","text":"‘한 짝만 파는 장갑’ 글에 댓글을 남겼습니다. “저는 수선집에서 남는 한 짝을 구한 적이 있어요.”"},"230":{"parent":210,"quote":"저도 새 베개가 오면 헌 걸 한참 끌어안고 자요.","text":"‘새벽 배송을 기다리다’ 글에 댓글을 남겼습니다. “저도 새 베개가 오면 헌 걸 한참 끌어안고 자요.”"},"231":{"parent":211,"quote":"사진을 돌려 보니까 고래가 물을 뿜는 것 같아요.","text":"‘오늘의 식빵 단면’ 글에 댓글을 남겼습니다. “사진을 돌려 보니까 고래가 물을 뿜는 것 같아요.”"},"232":{"parent":212,"quote":"중간에 한 번 딱 맞았다가 다시 어긋나네요.","text":"‘초침 소리 좀 들어 주세요’ 글에 댓글을 남겼습니다. “중간에 한 번 딱 맞았다가 다시 어긋나네요.”"},"233":{"parent":213,"quote":"사서 선생님께 책이랑 같이 드려 보는 건 어떨까요?","text":"‘반납하기 전에’ 글에 댓글을 남겼습니다. “사서 선생님께 책이랑 같이 드려 보는 건 어떨까요?”"},"234":{"parent":214,"quote":"물을 조금 넉넉히 잡고 달걀국을 끓이면 두 그릇 나와요.","text":"‘달걀 한 개로’ 글에 댓글을 남겼습니다. “물을 조금 넉넉히 잡고 달걀국을 끓이면 두 그릇 나와요.”"},"235":{"parent":215,"quote":"담장 위에서 목이 한 번 꺾이는 게 기린 같아요.","text":"‘길에서 본 그림자’ 글에 댓글을 남겼습니다. “담장 위에서 목이 한 번 꺾이는 게 기린 같아요.”"},"236":{"parent":216,"quote":"마지막 음이 올라가는 데서 저도 모르게 따라 불렀어요.","text":"‘세탁 끝나는 소리’ 글에 댓글을 남겼습니다. “마지막 음이 올라가는 데서 저도 모르게 따라 불렀어요.”"},"237":{"parent":217,"quote":"저는 뒷문 바로 뒤요. 내리는 정류장을 잘 놓치거든요.","text":"‘버스 맨 앞자리’ 글에 댓글을 남겼습니다. “저는 뒷문 바로 뒤요. 내리는 정류장을 잘 놓치거든요.”"},"238":{"parent":218,"quote":"물주기 어떠세요? 볼 때마다 생각날 것 같아요.","text":"‘세 글자짜리 이름’ 글에 댓글을 남겼습니다. “물주기 어떠세요? 볼 때마다 생각날 것 같아요.”"},"239":{"parent":219,"quote":"왼쪽 파란 단추가 소매 끝 실 색이랑 잘 맞네요.","text":"‘단추 색 골라 주세요’ 글에 댓글을 남겼습니다. “왼쪽 파란 단추가 소매 끝 실 색이랑 잘 맞네요.”"},"240":{"parent":220,"quote":"처음에는 기차가 멀리서 오는 줄 알았어요.","text":"‘물 끓기 직전’ 글에 댓글을 남겼습니다. “처음에는 기차가 멀리서 오는 줄 알았어요.”"},"241":{"parent":221,"quote":"짧은 연필 두 개를 테이프로 이어서 쓰고 있어요.","text":"‘연필은 어디까지 쓰세요’ 글에 댓글을 남겼습니다. “짧은 연필 두 개를 테이프로 이어서 쓰고 있어요.”"},"242":{"parent":222,"quote":"저는 빈 엽서 뒤에 적어요. 두꺼워서 덜 비치더라고요.","text":"‘창문에 붙이는 메모’ 글에 댓글을 남겼습니다. “저는 빈 엽서 뒤에 적어요. 두꺼워서 덜 비치더라고요.”"},"243":{"parent":223,"quote":"작은 배에만 돛이 있네요. 저것도 종이인가요?","text":"‘접은 종이배’ 글에 댓글을 남겼습니다. “작은 배에만 돛이 있네요. 저것도 종이인가요?”"},"244":{"parent":224,"quote":"끝에 자전거 벨이 두 번 울리는 게 잘 들려요.","text":"‘골목의 저녁’ 글에 댓글을 남겼습니다. “끝에 자전거 벨이 두 번 울리는 게 잘 들려요.”"},"245":{"parent":225,"quote":"저는 책만 따로 천 가방에 넣고 다닙니다.","text":"‘두꺼운 책 들고 다니기’ 글에 댓글을 남겼습니다. “저는 책만 따로 천 가방에 넣고 다닙니다.”"},"246":{"parent":226,"quote":"찍힌 글자 옆의 작은 점도 일부러 남기신 건가요?","text":"‘처음 만든 도장’ 글에 댓글을 남겼습니다. “찍힌 글자 옆의 작은 점도 일부러 남기신 건가요?”"},"247":{"parent":227,"quote":"두 번째 소리가 유난히 오래 남네요. 잘 들었습니다.","text":"‘컵 세 개로 친 곡’ 글에 댓글을 남겼습니다. “두 번째 소리가 유난히 오래 남네요. 잘 들었습니다.”"},"248":{"parent":228,"quote":"올해 가장 많이 드신 음식은 어떠세요?","text":"‘마지막 한 칸’ 글에 댓글을 남겼습니다. “올해 가장 많이 드신 음식은 어떠세요?”"},"001":"베개를 뒤집고 차가운 쪽에 뺨을 댔습니다.","002":"거울에 낀 김을 눈높이만큼만 닦았습니다.","003":"오늘 입을 양말을 발로 집었습니다.","004":"알람 이름을 ‘택시비’로 바꿨습니다.","005":"치약을 끝까지 짜려고 칫솔 손잡이로 밀었습니다.","006":"내일 아침에 먹을 빵을 생각하며 잠들었습니다.","007":"잠결에 들은 멜로디를 흥얼거려 녹음했습니다.","008":"눈을 뜬 채로 한 시간째 늦잠을 자고 있습니다.","009":"꿈에서 배운 요리법을 적었습니다. 재료에 계단이 들어갑니다.","010":"커튼 틈으로 날이 밝는 걸 끝까지 지켜봤습니다.","011":"달걀말이의 양 끝을 요리사의 몫으로 정했습니다.","012":"복숭아를 싱크대 앞에 서서 먹었습니다.","013":"마늘 한 쪽이라는 문장을 읽고 여섯 쪽을 다졌습니다.","014":"얼음 틀에 남은 커피를 부었습니다.","015":"우유에 커피 얼음을 띄웠습니다. 한참을 기다려야 했습니다.","016":"방울토마토로 반찬이 굴러다니는 걸 막았습니다.","017":"처음 구운 빵의 단면을 사진으로 남겼습니다.","018":"간을 보다 밥을 한 공기 먹었습니다.","019":"잼병에 우유를 붓고 뚜껑을 닫아 흔들었습니다.","020":"냉장고 안을 찍었습니다. 조명이 꽤 잘 나왔습니다.","021":"소파를 밀었습니다. 잃어버린 동전으로 커피를 사도 되겠습니다.","022":"혼자 남은 양말끼리 짝을 지어 줬습니다.","023":"책을 색깔순으로 꽂았습니다. 찾는 데는 시간이 좀 걸립니다.","024":"새집에서 제일 먼저 시계부터 걸었습니다.","025":"물에 불려 둔 냄비에 물을 더 부었습니다.","026":"새잎의 길이를 자로 쟀습니다.","027":"집 안의 시계를 전부 맞췄습니다. 전자레인지만 내일입니다.","028":"튼튼한 상자를 보관할 상자를 찾고 있습니다.","029":"셔츠에 다른 색 단추를 달았습니다.","030":"창틀에 떨어지는 빗소리에 맞춰 책상을 두드렸습니다.","031":"중고 기타를 샀습니다. 케이스에 낯선 밴드의 스티커가 붙어 있습니다.","032":"기타 안에 빠진 피크를 꺼내려고 한참 흔들었습니다.","033":"손끝에 생긴 줄 자국을 엄지로 문질렀습니다.","034":"처음으로 한 곡을 끝까지 쳤습니다. 곡이 끝난 뒤에도 한동안 자세를 풀지 않았습니다.","035":"녹음 끝에 들어간 자기 한숨을 잘라냈습니다.","036":"오른쪽 이어폰을 빼고 숨은 화음을 찾았습니다.","037":"공연 표를 휴대폰 케이스 안쪽에 넣었습니다.","038":"반주가 시작되자 생각보다 높은 노래라는 걸 깨달았습니다.","039":"신청곡이 나오자 볼륨을 올리려다 꺼 버렸습니다.","040":"곡 제목부터 정했습니다. 벌써 세 번째 제목입니다.","041":"물웅덩이에 비친 간판을 거꾸로 읽었습니다.","042":"창문에 비친 자기 뒤로 역 이름을 확인했습니다.","043":"처음 보는 골목으로 들어갔다가 늘 가던 빵집 옆문을 발견했습니다.","044":"빵집 옆문으로 나와 신호등 두 개를 건너뛰었습니다.","045":"다리 위에서 종이배가 반대편으로 나오길 기다렸습니다.","046":"하차 버튼을 누르려다 이미 켜진 불을 살짝 만졌습니다.","047":"눈 위에 찍힌 새 발자국을 따라 걸었습니다.","048":"자전거 바구니에 떨어진 꽃잎을 태운 채 출발했습니다.","049":"야마노테선을 한 바퀴 돌아 제자리로 왔습니다.","050":"이층 버스 맨 앞자리에 앉아 잠깐 운전하는 시늉을 했습니다.","051":"새 수첩 첫 장을 비워 두고 두 번째 장부터 썼습니다.","052":"출근하는 기분을 내려고 동네를 한 바퀴 돌고 돌아왔습니다.","053":"책갈피로 쓰인 기차표를 분실물 봉투에 넣었습니다.","054":"공부 계획표에 계획표 만든 시간도 포함했습니다.","055":"외국어로 혼잣말을 하다가 대답할 단어를 찾아봤습니다.","056":"첫 월급 명세서를 반듯하게 접어 서랍에 넣었습니다.","057":"손을 들어 발언을 신청했습니다. 화면에는 손목까지만 나왔습니다.","058":"사무실 조명이 꺼질 때마다 양팔을 휘저었습니다.","059":"합격자 명단에서 자기 이름을 손가락으로 짚고 다시 읽었습니다.","060":"퇴근 인사를 평소보다 한 옥타브 높게 했습니다.","061":"시필용 종이에 오늘 날짜를 열두 번 썼습니다.","062":"헌책 사이에서 바다 사진 한 장을 발견했습니다.","063":"지도에서 사진 속 등대와 닮은 곳에 표시를 남겼습니다.","064":"양쪽 손목에 향수를 하나씩 뿌리고 어느 향이 더 마음에 드는지 잊었습니다.","065":"목도리를 뜨다 말고 지금 길이로 쓸 방법을 고민했습니다.","066":"엔딩 크레디트에서 자기와 같은 성을 찾았습니다.","067":"같은 벤치를 계절마다 한 번씩 찍기로 했습니다.","068":"네 장을 나란히 놓고 벤치가 한 번 바뀐 걸 알아챘습니다.","069":"찻잎이 펴지는 동안 컵 옆에 턱을 괴었습니다.","070":"마지막 한 조각을 끼우는 일을 내일로 미뤘습니다.","071":"게시판에 첫 연주 녹음 파일을 올렸습니다. 제목은 ‘소리 작게 해 주세요’입니다.","072":"유이의 연주 녹음에 댓글을 달았습니다. “끝나고 한 번 더 들었어요.”","073":"로빈의 댓글을 캡처했습니다.","074":"질문을 쓰다 답을 알아냈습니다. 해결 방법까지 적어 올렸습니다.","075":"새 사진이 작게 보일 때 어떤지 보려고 옛 댓글을 찾았습니다.","076":"붕어빵을 어디부터 먹는지 투표를 열었습니다. 지느러미도 후보입니다.","077":"초안 열한 개를 발견했습니다. 열 개가 같은 인사말로 시작합니다.","078":"자기 글을 추천한 사람이 누군지 궁금해하다가 직접 눌렀던 기억이 났습니다.","079":"숟가락에 비친 얼굴을 가리고 음식 사진을 올렸습니다.","080":"갈 곳을 잃은 답글을 메모장에 붙여 넣었습니다.","081":"유이의 커피에 넣을 시럽을 따로 챙겼습니다.","082":"민수에게 책을 빌려주며 결말 얘기는 금요일부터 해 달라고 했습니다.","083":"유이에게 “이제 결말 얘기해도 될까요?”라고 보냈습니다.","084":"민수의 풀린 신발 끈을 보고 자기 걸음도 늦췄습니다.","085":"유이에게 공개 댓글로 비 오는 날 들을 곡을 부탁했습니다.","086":"로빈에게 공개 전인 신청곡 녹음을 개인 메시지로 보냈습니다.","087":"로빈 쪽으로 귤 한 개를 굴려 보냈습니다.","088":"귤을 까서 반을 민수 앞에 놓았습니다.","089":"민수가 서로 먼저 끊으라고 한 뒤 나란히 조용해졌습니다.","090":"유이가 서로를 게시판 별명으로 불렀습니다.","091":"처음 기타를 샀을 때 붙어 있던 스티커의 밴드를 찾아 들었습니다.","092":"예전에 저장한 로빈의 댓글을 다시 읽었습니다.","093":"옛 월급 명세서 뒷면에 적힌 장보기 목록을 발견했습니다.","094":"배송지 목록에서 예전 집 주소를 한참 바라봤습니다.","095":"희미해진 공연 표의 날짜를 연필로 덧썼습니다.","096":"잠결에 녹음한 멜로디를 새 곡의 첫 소절로 썼습니다.","097":"사진 찍던 날의 날씨보다 점심 메뉴를 먼저 떠올렸습니다.","098":"비 오는 아침에 유이가 보내 준 곡을 틀었습니다.","099":"돌려받은 책을 펴자 민수가 그린 인물 관계도가 떨어졌습니다."}
 cast.forEach((p,i)=>{
  p.life=life()
  p.job=['제과점 직원','서점 직원',null,'회사원'][i]
 })
 // The example performance and its first reply predate the opening scene.
 Object.assign(cast[2].life.last,{31:-94,34:-77,35:-76,71:-76,73:-76})
-cast[2].life.post={index:1,first:1,read:true,saved:true,open:true}
+cast[2].life.post={index:1,audio:true,first:1,read:true,saved:true,open:true}
 const worlds=[createWorld(cast),createWorld([])]
 // Earlier demo activity, kept separate from each person's current action.
 for(const [id,number] of [[0,'019'],[1,'016'],[2,'036'],[3,'025'],[4,'020'],[0,'012'],[1,'011']]){
@@ -1226,8 +1265,9 @@ function recent(){
  return `<div class="letter">${icon('mail')}최근 댓글${byline(id,at)}<p>${esc(text)}</p>${link('post/'+latest,'앞 이야기 읽기 →','back')}</div>`
 }
 function thread(i){
- const [id,title,body,comments,at]=world.threads[i]
- return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p></article>`+
+ const [id,title,body,comments,at,media]=world.threads[i]
+ const attachment=media?'<p class="attachment">첨부 '+esc(media)+' · 가상 자료</p>':''
+ return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
  heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text,time])=>`<div class="item">${avatar(person(id))}<div>${byline(id,time)}<p>${esc(text)}</p></div></div>`).join('')
 }
 function profileView(p){
@@ -1309,10 +1349,24 @@ function advance(){
  recordAction(person(id))
 }
 function publish(p,entry){
-  const titles={'071':'소리 작게 해 주세요','074':'해결 방법을 찾았습니다','076':'붕어빵, 어디부터 드세요?','079':'오늘 먹은 음식입니다'}
+  const n=+entry.number,scene=dailyScenes[entry.number]
+  if(n>=209&&n<=228){
+   const media=scene.media==='-'?null:scene.media
+   p.life.posts[n].index=world.threads.push([p.id,scene.title,scene.body,[],world.tick,media])-1
+  }
+  if(n>=229){
+   const target=person(entry.other).life.posts[scene.parent].index
+   world.threads[target][3].push([p.id,scene.quote,world.tick])
+  }
+  if(n===85){
+   const target=person(entry.other).life.post.index
+   world.threads[target][3].push([p.id,'비 오는 날 들을 곡도 부탁드려도 될까요?',world.tick])
+  }
+  const titles={'071':'소리 작게 해 주세요','074':'병뚜껑 여는 법을 찾았습니다','076':'붕어빵, 어디부터 드세요?','079':'오늘 먹은 음식입니다'}
   if(titles[entry.number]){
-   const body={'071':'처음 올리는 연주입니다.','074':'질문을 적다가 답을 찾았습니다.','076':'머리, 꼬리, 지느러미 중에서 골라 주세요.','079':'숟가락에 비친 얼굴은 가렸습니다.'}
-   const index=world.threads.push([p.id,titles[entry.number],body[entry.number],[],world.tick])-1
+   const body={'071':'처음 올리는 연주입니다. 신청곡도 받을게요.','074':'잼 병이 안 열렸는데 고무장갑을 끼고 돌리니 열리네요.','076':'머리, 꼬리, 지느러미 중에서 골라 주세요.','079':'숟가락에 비친 얼굴은 가렸습니다.'}
+   const media={'071':'녹음 · 첫 연주.mp3','079':'사진 · 한 끼.jpg'}
+   const index=world.threads.push([p.id,titles[entry.number],body[entry.number],[],world.tick,media[entry.number]])-1
    if(entry.number==='071')p.life.post.index=index
   }
   if(entry.number==='072'){

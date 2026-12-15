@@ -16,16 +16,17 @@ const samples=[
 ]
 // Each post owns its comments. Personal notes stay on the profile.
 const examplesBoard=[
- [1,'평소에 여기 빵 올리시는 분 오늘 쉬시나요?','오늘도 빵 사진 보고 점심 먹으려고 했는데요.',[[3,'오늘 월요일인데요. 그 집 월요일에 쉬어요.'],[1,'아. 그럼 저도 이제 밥 먹을게요.']]],
- [2,'소리 작게 해 주세요','처음부터 끝까지 한 번도 안 틀리고 쳤어요. 맨 끝에 한숨은 못 잘랐어요.',[[1,'끝나고 한 번 더 들었어요.']]],
+ [1,'어제 올라온 식빵 사진을 찾습니다','점심 먹으면서 다시 보려는데 제목이 기억 안 나네요.',[[3,'‘어제 구운 식빵입니다’로 검색해 보세요.'],[1,'찾았어요. 감사합니다. 이제 밥 먹을게요.']]],
+ [2,'소리 작게 해 주세요','처음으로 한 곡을 끝까지 쳤어요. 끝에 한숨만 잘라 냈습니다. 신청곡도 받을게요.',[[1,'끝나고 한 번 더 들었어요.']]],
  [3,'냉장고에 이름 쓸 때 무슨 펜 쓰세요?','물기가 있어서 자꾸 지워져요.',[[0,'저는 마스킹 테이프에 써서 붙여요.']]],
  [4,'책갈피로 쓰던 영수증을 찾습니다','어느 책에 끼웠는지 기억이 안 나서 책을 전부 흔들어 보고 있어요.',[]],
- [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'내일도 올려 주시나요?']]],
+ [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'빵 결이 참 고와요. 내일도 올려 주시나요?']]],
  [0,'오늘은 집에서 구웠어요','여섯 장 중에 이게 제일 잘 나왔습니다.',[]]
 ]
 // Minutes from July 6, 22:14 KST. Preserve original registration times on redraw.
-const sampleTimes=[[-12,-8,-4],[-76*1440-50,-76*1440-41],[-85,-78],[-120],[-1440],[1]]
+const sampleTimes=[[-12,-8,-4],[-76*1440-50,-76*1440-41],[-85,-78],[-120],[-1440,-1435],[1]]
 examplesBoard.forEach((entry,i)=>{
+ entry[5]=[null,'녹음 · 첫 연주.mp3',null,null,'사진 · 식빵.jpg','사진 · 오늘의 빵.jpg'][i]
  entry[4]=sampleTimes[i][0]
  entry[3].forEach((comment,j)=>comment.push(sampleTimes[i][j+1]))
 })
@@ -53,7 +54,7 @@ cast.forEach((p,i)=>{
 })
 // The example performance and its first reply predate the opening scene.
 Object.assign(cast[2].life.last,{31:-94,34:-77,35:-76,71:-76,73:-76})
-cast[2].life.post={index:1,first:1,read:true,saved:true,open:true}
+cast[2].life.post={index:1,audio:true,first:1,read:true,saved:true,open:true}
 const worlds=[createWorld(cast),createWorld([])]
 // Earlier demo activity, kept separate from each person's current action.
 for(const [id,number] of [[0,'019'],[1,'016'],[2,'036'],[3,'025'],[4,'020'],[0,'012'],[1,'011']]){
@@ -120,8 +121,9 @@ function recent(){
  return `<div class="letter">${icon('mail')}최근 댓글${byline(id,at)}<p>${esc(text)}</p>${link('post/'+latest,'앞 이야기 읽기 →','back')}</div>`
 }
 function thread(i){
- const [id,title,body,comments,at]=world.threads[i]
- return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p></article>`+
+ const [id,title,body,comments,at,media]=world.threads[i]
+ const attachment=media?'<p class="attachment">첨부 '+esc(media)+' · 가상 자료</p>':''
+ return heading('board','자유게시판','<small>한국 시각</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
  heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text,time])=>`<div class="item">${avatar(person(id))}<div>${byline(id,time)}<p>${esc(text)}</p></div></div>`).join('')
 }
 function profileView(p){
@@ -203,10 +205,24 @@ function advance(){
  recordAction(person(id))
 }
 function publish(p,entry){
-  const titles={'071':'소리 작게 해 주세요','074':'해결 방법을 찾았습니다','076':'붕어빵, 어디부터 드세요?','079':'오늘 먹은 음식입니다'}
+  const n=+entry.number,scene=dailyScenes[entry.number]
+  if(n>=209&&n<=228){
+   const media=scene.media==='-'?null:scene.media
+   p.life.posts[n].index=world.threads.push([p.id,scene.title,scene.body,[],world.tick,media])-1
+  }
+  if(n>=229){
+   const target=person(entry.other).life.posts[scene.parent].index
+   world.threads[target][3].push([p.id,scene.quote,world.tick])
+  }
+  if(n===85){
+   const target=person(entry.other).life.post.index
+   world.threads[target][3].push([p.id,'비 오는 날 들을 곡도 부탁드려도 될까요?',world.tick])
+  }
+  const titles={'071':'소리 작게 해 주세요','074':'병뚜껑 여는 법을 찾았습니다','076':'붕어빵, 어디부터 드세요?','079':'오늘 먹은 음식입니다'}
   if(titles[entry.number]){
-   const body={'071':'처음 올리는 연주입니다.','074':'질문을 적다가 답을 찾았습니다.','076':'머리, 꼬리, 지느러미 중에서 골라 주세요.','079':'숟가락에 비친 얼굴은 가렸습니다.'}
-   const index=world.threads.push([p.id,titles[entry.number],body[entry.number],[],world.tick])-1
+   const body={'071':'처음 올리는 연주입니다. 신청곡도 받을게요.','074':'잼 병이 안 열렸는데 고무장갑을 끼고 돌리니 열리네요.','076':'머리, 꼬리, 지느러미 중에서 골라 주세요.','079':'숟가락에 비친 얼굴은 가렸습니다.'}
+   const media={'071':'녹음 · 첫 연주.mp3','079':'사진 · 한 끼.jpg'}
+   const index=world.threads.push([p.id,titles[entry.number],body[entry.number],[],world.tick,media[entry.number]])-1
    if(entry.number==='071')p.life.post.index=index
   }
   if(entry.number==='072'){

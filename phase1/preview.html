@@ -289,7 +289,7 @@ function evening(p, post) {
  const has=(field,term)=>Array.isArray(p[field]) ? p[field].includes(term)
   : p[field]?.split(/[,，]/).some(v=>v.trim()===term)
  const comment=judge('072',{initiates:p.initiates,hesitates:p.hesitates,...post})
- const quote=({'존댓말':'끝나고 한 번 더 들었어요.','반말':'끝나고 한 번 더 들었어.','짧게':'두 번 들었어요.'})[p.style] || '끝나고 한 번 더 들었어요.'
+ const quote=({'존댓말':'끝나고 한 번 더 들었어요.','반말':'끝나고 한 번 더 들었어.','짧게':'두 번 들었어요.'})[p.style==='반말'&&post.mutualInformal!==true?'존댓말':p.style] || '끝나고 한 번 더 들었어요.'
  const entries=[]
  function add(id,title,weight,text,why){
   if(weight>0)entries.push({id,title,weight,text:who+' '+text,why})
@@ -308,7 +308,7 @@ function evening(p, post) {
   const subject=p.mbti?.[1]==='N'?'언젠가 열 공연':p.mbti?.[1]==='S'?'내일 장보기':'주말 산책'
   add('habits','계획',1+Math.abs(p.plan-3)/2,subject+'에 대해 '+(p.plan>3?'준비 목록을 세 줄 적었습니다.':p.plan<3?'한참 생각하다가 일단 과자를 뜯었습니다.':'달력에 한 줄 적었습니다.'),'계획성 '+p.plan+'/5')
  }
- add('072','첫 댓글',comment.weight*visit*frequency(p.reply),(name==='유이'?'로빈':'유이')+'의 연주에 댓글을 달았습니다. “'+quote+'”',
+ add('072','첫 댓글',comment.weight*visit*frequency(p.reply),(name==='유이'?'로빈':'유이')+'의 연주 녹음에 댓글을 달았습니다. “'+quote+'”',
  (p.visit!=null?'방문 × 댓글 '+p.reply+'/5 · ':'')+(p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음'))
  const bread=has('likes','빵')
  add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')

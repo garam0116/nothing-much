@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo){
+export function parseScenes(source,volumeTwo,volumeThree){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -14,18 +14,31 @@ export function parseScenes(source,volumeTwo){
  if(Object.keys(scenes).length!==100)throw Error('원고 수 확인')
  if(volumeTwo!==undefined){
   const texts=new Set(Object.values(scenes))
+  const [personal,board='']=(volumeThree??'').split('## 공개 글과 답글')
   let next=101
-  for(const line of volumeTwo.split('\n')){
+  for(const line of [volumeTwo,personal].join('\n').split('\n')){
    const [,id,when,text,parent,delay]=line.split('|').map(s=>s.trim())
    if(!/^\d+$/.test(id))continue
    if(id!==sceneId(next++)||!['아침','외출','집','부엌','밤'].includes(when)
     ||!text||texts.has(text)||!text.endsWith('.')
     ||(parent==='-'?delay!=='-':!scenes[parent]||!/^\d+$/.test(delay)||+delay<1))
-    throw Error('2집 원고 확인 '+id)
+    throw Error('일상 원고 확인 '+id)
    texts.add(text)
    scenes[id]={when,text,parent:parent==='-'?null:+parent,delay:+delay||0}
   }
-  if(next!==149)throw Error('2집 번호 확인')
+  if(next!==(volumeThree?209:149))throw Error('일상 번호 확인')
+  if(volumeThree){
+   for(const line of board.split('\n')){
+    const [,id,title,media,body,reply,quote]=line.split('|').map(s=>s.trim())
+    if(!/^\d+$/.test(id))continue
+    if(+id!==next++||+reply!==+id+20||!title||!['-','사진','녹음'].includes(media)
+     ||!body||!quote||texts.has(body)||texts.has(quote))throw Error('게시판 원고 확인 '+id)
+    texts.add(body);texts.add(quote)
+    scenes[id]={title,media,body,text:'자유게시판에 ‘'+title+'’ 글을 올렸습니다.'}
+    scenes[reply]={parent:+id,quote,text:'‘'+title+'’ 글에 댓글을 남겼습니다. “'+quote+'”'}
+   }
+   if(next!==229)throw Error('게시판 번호 확인')
+  }
  }
  return scenes
 }
@@ -41,7 +54,7 @@ const activities={
 }
 const weightFor=v=>[0,0,.5,1,1.5,2][v??3]
 export function life(){
- return {last:{},paired:{},plays:{},practice:0}
+ return {last:{},paired:{},posts:{},plays:{},practice:0}
 }
 function withPartner(n,text,name){
  if(!partnerScenes.has(n))return text
@@ -64,7 +77,7 @@ export function candidates(scenes,p,people,c){
   if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
   const number=sceneId(n)
   const text=n>100?scenes[number].text:withPartner(n,scenes[number],q?.name)
-  options.push({number,text,other:q?.id,weight:weight*(had(n)?1:2)})
+  options.push({number,text,other:q?.id,media:scenes[number].media,weight:weight*(had(n)?1:2)})
  }
  for(const n of [1,2,3,4,5,9])add(n,morning)
  add(6,night);add(7,night);add(8,morning&&c.weekend);add(10,h>=4&&h<7)
@@ -99,30 +112,43 @@ export function candidates(scenes,p,people,c){
   if(q.id===p.id)continue
   const t=q.life, same=p.home===q.home&&out, pair=s.paired[q.id]||{}
   const reverse=t.paired[p.id]||{}
+  const together=same&&c.withPerson===q.id
+  const known=together&&(pair.met||reverse.met)
   const first=t.post?.first===p.id, mine=s.post?.first===q.id
-  const social={pair:true,visible:true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
+  const social={pair:true,visible:t.post?.audio===true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
    initiates:p.approach>3,hesitates:p.approach<3}
   add(72,t.post,visit*weightFor(p.reply)*judge('072',social).weight,q)
   add(73,mine&&visit&&s.post.read&&!s.post.saved,1,q)
-  add(81,same&&c.cafe,1,q);add(82,same&&!pair.loan,1,q)
+  add(81,known&&c.cafe,1,q);add(82,known&&!pair.loan,1,q)
   add(83,reverse.loan?.finished&&c.friday&&!reverse.loan.discussed,1,q)
-  add(84,same,1,q)
-  add(85,first&&visit&&t.post.open&&!pair.request,1,q)
-  add(86,reverse.request?.recorded&&!reverse.request.sent,1,q)
-  add(87,same&&c.quarrel===q.id&&pair.orange==null,1,q)
-  add(88,same&&reverse.orange!=null&&c.minute-reverse.orange<=30,1,q)
+  add(84,known&&c.walking,1,q)
+  add(85,first&&t.post.open&&!pair.request,visit*weightFor(p.reply),q)
+  add(86,reverse.request?.read&&reverse.request.recorded&&!reverse.request.sent,1,q)
+  add(87,known&&c.quarrel===q.id&&pair.orange==null,1,q)
+  add(88,known&&reverse.orange!=null&&c.minute-reverse.orange<=30,1,q)
   add(89,c.call===q.id,1,q)
-  add(90,same&&(first||mine)&&!pair.met&&!reverse.met,1,q)
+  add(90,together&&c.exchangedNames&&(first&&t.post.read||mine&&s.post.read)&&!pair.met&&!reverse.met,1,q)
   add(92,had(31)&&mine&&s.post.saved&&c.practice&&c.slump,1,q)
-  add(98,pair.request?.sent&&morning&&c.rain,1,q)
+  add(98,pair.request?.sent&&pair.request.playable&&morning&&c.rain,1,q)
   add(99,pair.loan?.returned&&pair.loan.diagram&&!pair.loan.found,1,q)
   add(100,pair.greeting&&day-pair.greeting.day>=7&&pair.greeting.text===c.greeting,1,q)
+ }
+ // One copy of each authored thread per world. Readers belong to that exact post.
+ if(scenes['209']){
+  for(let n=209;n<=228;n++){
+   const owner=people.find(q=>q.life.posts[n])
+   if(!owner)add(n,true,write*.35)
+   else {
+    const post=owner.life.posts[n]
+    add(n+20,owner.id!==p.id&&post.media===scenes[n].media&&post.readers.has(p.id)&&post.reply==null,visit*weightFor(p.reply)*3,owner)
+   }
+  }
  }
  if(scenes['101']){
   const active={아침:morning,외출:out,집:c.activities?.includes('housework'),부엌:c.activities?.includes('kitchen'),밤:night}
   // Keep each setup until its owner sees the follow-up. A new cycle needs a fresh setup.
   const pending=new Set()
-  for(let n=101;n<=148;n++){
+  for(let n=101;n<=(scenes[149]?208:148);n++){
    const {when,parent,delay}=scenes[sceneId(n)]
    if(parent){
     if(!had(parent)||had(n)&&s.last[n]>=s.last[parent])continue
@@ -147,18 +173,20 @@ export function applyScene(event,p,people,c){
  const n=Number(event.number), s=p.life, day=c.minute/1440
  const q=people.find(x=>x.id===event.other)
  const pair=q&&(s.paired[q.id]??={}),reverse=q&&(q.life.paired[p.id]??={})
+ if(n>=209&&n<=228)s.posts[n]={media:event.media,readers:new Set()}
+ if(n>=229)q.life.posts[n-20].reply=p.id
  s.last[n]=day
  switch(n){
   case 34:s.recording=true;break
   case 31:s.balance=c.wallet-c.price;break
-  case 71:s.post={open:true};break
+  case 71:s.post={open:true,audio:true};break
   case 72:q.life.post.first=p.id;break
   case 73:s.post.saved=true;break
   case 75:s.photoChanged=false;break
   case 82:pair.loan={day};break
   case 83:reverse.loan.discussed=true;break
   case 85:pair.request={day};break
-  case 86:reverse.request.sent=true;break
+  case 86:reverse.request.sent=true;reverse.request.playable=true;break
   case 87:pair.orange=c.minute;break
   case 88:delete reverse.orange;break
   case 90:pair.met=true;break
@@ -173,11 +201,20 @@ export function prepare(p,people,c){
  if(s.post?.first!=null&&p.visit!==1&&c.read)s.post.read=true
  for(const q of people){
   if(q===p)continue
-  if(q.life.post&&p.visit!==1&&c.listen)s.plays[q.id]=(s.plays[q.id]||0)+1
+  if(p.visit!==1&&c.read){
+   for(const post of Object.values(q.life.posts)){
+    if(post.reply!=null)continue
+    if(post.media==='녹음'&&!c.listen)continue
+    if(post.media==='사진'&&!c.viewPhoto)continue
+    post.readers.add(p.id)
+   }
+  }
+  if(q.life.post?.audio&&p.visit!==1&&c.listen)s.plays[q.id]=(s.plays[q.id]||0)+1
   const pair=q.life.paired[p.id]
-  if(pair?.request&&c.practice&&c.minute/1440>pair.request.day)pair.request.recorded=true
+  if(pair?.request&&p.visit!==1&&c.read)pair.request.read=true
+  if(pair?.request?.read&&c.practice&&c.minute/1440>pair.request.day)pair.request.recorded=true
   if(pair?.loan&&c.read&&c.minute/1440-pair.loan.day>=1)pair.loan.finished=true
-  if(pair?.loan?.discussed&&!pair.loan.returned&&c.returnBook&&p.home===q.home){
+  if(pair?.loan?.discussed&&!pair.loan.returned&&c.returnBook&&c.withPerson===q.id&&p.home===q.home){
    pair.loan.returned=true
    pair.loan.diagram=c.diagram
   }
@@ -205,7 +242,7 @@ export function context(p,minute,random=Math.random){
  return {minute,hour,activities,weekend:['Sat','Sun'].includes(clock.weekday),friday:clock.weekday==='Fri',
   rain,afterRain:day%5===3,baking:chance(.2),concert:chance(.06),karaoke:chance(.08),
   practice:chance(.6),slump:chance(.3),pick:chance(.15),photography:p.hobbies?.includes('사진'),
-  read:chance(.6),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
+  read:chance(.6),viewPhoto:chance(.7),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
   exam:p.education?.includes('재학')&&chance(.25),payday:day===19,
   meeting:p.job==='회사원'&&chance(.4),overtime:chance(.2),vacationTomorrow:day===24,
   ...p.resources}

@@ -70,6 +70,7 @@ await check()
 if(width===1440&&process.env.BOARD_SHOT)await p.locator('#page .columns>div:first-child').screenshot({path:process.env.BOARD_SHOT})
 await click('[data-to=back]')
 await click('[data-to="post/1"]')
+assert.match(await p.innerText('.attachment'),/녹음 · 첫 연주.mp3/)
 await p.evaluate(()=>window.scrollTo(0,130))
 const y=await p.evaluate(()=>scrollY)
 await click('.item .author[data-to="person/1"]')
@@ -123,6 +124,24 @@ await click('.post .story')
 assert.equal(await p.locator('article .stamp').first().getAttribute('datetime'),registered)
 await p.evaluate(()=>{advance();renderPage()})
 assert.equal(await p.locator('article .stamp').first().getAttribute('datetime'),registered)
+await check()
+// Run a recording and its matching reply through the same code as the demo.
+await p.evaluate(()=>{
+ const [writer,reader]=worlds[0].people
+ world=worlds[0]
+ const c={minute:++world.tick,hour:10,listen:true,read:true}
+ function run(actor,id){
+  const e=candidates(dailyScenes,actor,world.people,c).find(e=>e.number===id)
+  applyScene(e,actor,world.people,c)
+  publish(actor,e)
+ }
+ run(writer,'212')
+ prepare(reader,world.people,c)
+ run(reader,'232')
+ go('post/'+writer.life.posts[212].index,true)
+})
+assert.match(await p.innerText('.attachment'),/녹음/)
+assert.match(await p.innerText('#page'),/중간에 한 번 딱 맞았다가/)
 await check()
 assert.deepEqual(errors,[])
 console.log(width,'OK')
