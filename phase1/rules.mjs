@@ -56,7 +56,38 @@ function evening(p, post) {
  (p.visit!=null?'방문 × 댓글 '+p.reply+'/5 · ':'')+(p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음'))
  const bread=has('likes','빵')
  add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')
- if(/^0?4[.\/-]0?3$/.test(p.birthday?.trim()))add('birthday','생일',1,'케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.','오늘 생일 · 새 원고')
+ const birthday=p.birthday?.trim().split(/[.\/-]/).map(Number).join('-')
+ if(birthday===(p.today??'4-3')){
+  const grows=p.aging&&p.age!=null&&p.age!==''&&Number.isInteger(+p.age)&&+p.age>=0
+  add('birthday','생일',1,grows?
+   '만 '+(+p.age+1)+'세가 됐습니다. 케이크에 꽂은 숫자 초를 사진으로 남겼습니다.':
+   '케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.',grows?'다음 생일 · 만 '+p.age+'세 → '+(+p.age+1)+'세':'생일 당일')
+ }
+ if(p.education){
+  const [school,status]=p.education.split(' ')
+  const scene={
+   '재학':school+' 시간표를 휴대폰 배경으로 바꿨습니다. 시계에 첫 수업이 가렸습니다.',
+   '휴학':'지난 학기 수업 알람이 아직도 월요일마다 울린다는 걸 알았습니다.',
+   '졸업':school+' 동창 모임에서 단체 사진을 받았습니다. 눈을 감은 건 이번에도 혼자였습니다.'
+  }[status]
+  if(scene)add('education','학교 소식',status==='재학'?2:1,scene,p.education)
+ }
+ if(Number.isFinite(p.height)&&p.height>0){
+  const reach=Math.floor(p.height*1.25)
+  const high=reach<210
+  add('height','찬장 맨 위 칸',high?2:1,high?
+   '맨 위 칸의 찻잔을 꺼내려고 발판을 가져왔습니다. 그 위에 올라서니 찻잔 안에 먼지가 보였습니다.':
+   '서서 맨 위 칸의 찻잔을 꺼냈습니다. 그 뒤에서 잊고 있던 찻잔이 하나 더 나왔습니다.',
+   '키 '+p.height+'cm · 예상 손끝 높이 '+reach+'cm · 선반 210cm')
+ }
+ if(p.nationality){
+  const country=p.residence??p.home.split(/[,，]/)[1]?.trim()
+  const abroad=country&&country!==p.nationality
+  add('nationality','서류 정리',abroad?2:1,abroad?
+   '근처에 있는 '+p.nationality+' 재외공관의 업무 시간을 찾아봤습니다. 오늘은 이미 문을 닫았습니다.':
+   '여권 신청서의 국적 칸에 “'+p.nationality+'”까지 적고 사진을 찾으러 갔습니다.',
+   '국적 '+p.nationality+(country?' · 거주 국가 '+country:''))
+ }
  if(['서점 직원','서점원'].includes(p.job?.trim()))add('bookshop','서점',1,'집에 와서도 책등이 바깥을 향하게 가방을 정리했습니다.','서점 근무 · 새 원고')
  if(p.job==='제과점 직원')add('bakery','제과점',1,'집에 가져온 식빵을 가게에서 하던 대로 진열했습니다.','제과점 근무 · 새 원고')
  if(p.job==='회사원')add('office','퇴근 후',1,'집에 와서야 목에 걸린 사원증을 발견했습니다.','회사 근무 · 새 원고')

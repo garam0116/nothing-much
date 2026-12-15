@@ -1,5 +1,5 @@
 // node phase1/check.mjs
-import {findPlaces} from './locations.mjs'
+import {findPlaces,countryName} from './locations.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {judge,conditions,labels,evening} from './rules.mjs'
@@ -93,4 +93,19 @@ for(const id of ['browse','post','072'])assert.equal(share({...settings,visit:1}
 assert.equal(share({...settings,reply:1},'072'),0)
 assert.equal(share({...settings,write:1},'post'),0)
 assert.ok(share({...settings,reply:5},'072')>share(settings,'072'))
+for(const id of ['birthday','height','education','nationality'])assert.equal(share({},id),0)
+const scene=(patch,id)=>choices(patch).find(x=>x.id===id)
+const leap={birthday:'2-29',today:'2-29',age:'17'}
+assert.equal(share({...leap,today:'2-28'},'birthday'),0)
+assert.match(scene({...leap,aging:true},'birthday').text,/18세/)
+assert.doesNotMatch(scene(leap,'birthday').text,/18세/)
+assert.match(scene({height:167.9},'height').text,/발판/)
+assert.doesNotMatch(scene({height:168},'height').text,/발판/)
+assert.ok(share({education:'대학교 재학'},'education')>share({education:'대학교 졸업'},'education'))
+assert.match(scene({education:'대학교 휴학'},'education').text,/알람/)
+assert.equal(countryName('한국'),'대한민국')
+assert.equal(countryName('Japan'),'일본')
+const citizen={home:'도쿄, 일본',nationality:'일본'}
+assert.match(scene(citizen,'nationality').text,/여권/)
+assert.match(scene({...citizen,nationality:'대한민국'},'nationality').text,/재외공관/)
 console.log('12개 사건, 판정 '+n+'건 및 프로필 선택·원고 확인 완료')

@@ -205,6 +205,18 @@ body.done .layout{display:block}
 </div>
 <div class="row"><label for="age">만 나이</label><div class="options"><input id="age" name="age" type="number" min="0" max="150" step="1" placeholder="미정" style="width:90px">
 <label>성별 <select name="gender"><option>미정</option><option>여성</option><option>남성</option><option>논바이너리</option><option>기타</option></select></label></div></div>
+<div class="row">생일<div class="options">
+<select name="month" aria-label="생월"></select><select name="day" aria-label="생일 날짜"></select>
+<label><input type="checkbox" name="aging">생일마다 나이 먹기</label>
+</div></div>
+<label class="row">국적<input type="text" name="nationality" list="countries" maxlength="50" placeholder="예) 대한민국"></label>
+<datalist id="countries"></datalist>
+<label class="row">학력<select name="education">
+<option value="">미정</option><option>초등학교 재학</option><option>초등학교 졸업</option>
+<option>중학교 재학</option><option>중학교 졸업</option><option>고등학교 재학</option><option>고등학교 졸업</option>
+<option>대학교 재학</option><option>대학교 휴학</option><option>대학교 졸업</option>
+<option>대학원 재학</option><option>대학원 졸업</option></select></label>
+<label class="row">키 (cm)<input type="number" name="height" min="1" max="300" step="0.1" placeholder="예) 168"></label>
 <details><summary>연애와 끌림 <small>선택 사항</small></summary>
 <label class="row">관심 대상<select name="interest"><option>미정</option><option>여성</option><option>남성</option><option>논바이너리</option><option>성별 무관</option><option>연애 감정 없음</option></select></label>
 <label class="row">성적 끌림<select name="attraction"><option>미정</option><option>유성애</option><option>무성애</option><option>회색무성애</option><option>데미섹슈얼</option></select></label>
@@ -214,14 +226,6 @@ body.done .layout{display:block}
 <label class="row">MBTI<select name="mbti"><option value="">직접 설정</option></select></label>
 </details>
 <details id="online" open><summary>게시판 습관　<small>성격과 따로 설정합니다.</small></summary></details>
-<details id="traits"><summary>평소 모습과 취미</summary></details>
-<details id="life"><summary>일과 입맛, 말투</summary></details>
-<details id="bio"><summary>생일과 나이</summary>
-<div class="row">생일<div class="options"><select name="month" aria-label="생월"></select><select name="day" aria-label="생일 날짜"></select></div></div>
-
-<div class="options"><label><input type="checkbox" name="aging">생일마다 나이 먹기</label></div>
-<small>생일 소식은 예시 날짜인 4월 3일에 확인할 수 있습니다. 나이 변화는 기록만 합니다.</small>
-</details>
 <details><summary>더 적어 두기 <small>소식에 반영되지 않아요</small></summary>
 <div id="records"></div>
 </details>
@@ -232,13 +236,14 @@ body.done .layout{display:block}
 <div id="sample">
 <div class="flex"><div class="face"></div><div><b id="person"></b><br><small id="date"></small></div></div>
 <p aria-live="polite" id="story"></p>
+<button type="button" class="link" id="birthdayView" style="margin-right:12px" hidden>생일 소식 보기</button>
 <button class="link" id="next">다른 소식 읽기 →</button>
 </div>
 <div class="experiment">
-<label class="flex">프로필<select id="preset"><option>예시 1 · 기본</option><option>예시 2 · 서점에서 일함</option><option>예시 3 · 먼저 말을 검</option><option>내 초안</option></select></label>
+<label class="flex">프로필<select id="preset"><option>예시 1 · 기본</option><option>예시 2 · 대학생</option><option>예시 3 · 오늘 생일</option><option>내 초안</option></select></label>
 <p id="status" role="status"></p>
 <details><summary>소식이 달라지는 이유</summary>
-<p class="sub">비가 오는 4월 3일, 다른 사람의 연주를 두 번 들었다고 가정합니다. 비율은 이때 소식 한 건을 뽑을 경우의 예시입니다.</p>
+<p class="sub">표시된 날짜에 비가 오고 다른 사람의 연주를 두 번 들었다고 가정합니다. 비율은 이때 소식 한 건을 뽑을 경우의 예시입니다.</p>
 <div id="feed"></div>
 </details>
 </div>
@@ -307,7 +312,38 @@ function evening(p, post) {
  (p.visit!=null?'방문 × 댓글 '+p.reply+'/5 · ':'')+(p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음'))
  const bread=has('likes','빵')
  add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')
- if(/^0?4[.\/-]0?3$/.test(p.birthday?.trim()))add('birthday','생일',1,'케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.','오늘 생일 · 새 원고')
+ const birthday=p.birthday?.trim().split(/[.\/-]/).map(Number).join('-')
+ if(birthday===(p.today??'4-3')){
+  const grows=p.aging&&p.age!=null&&p.age!==''&&Number.isInteger(+p.age)&&+p.age>=0
+  add('birthday','생일',1,grows?
+   '만 '+(+p.age+1)+'세가 됐습니다. 케이크에 꽂은 숫자 초를 사진으로 남겼습니다.':
+   '케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.',grows?'다음 생일 · 만 '+p.age+'세 → '+(+p.age+1)+'세':'생일 당일')
+ }
+ if(p.education){
+  const [school,status]=p.education.split(' ')
+  const scene={
+   '재학':school+' 시간표를 휴대폰 배경으로 바꿨습니다. 시계에 첫 수업이 가렸습니다.',
+   '휴학':'지난 학기 수업 알람이 아직도 월요일마다 울린다는 걸 알았습니다.',
+   '졸업':school+' 동창 모임에서 단체 사진을 받았습니다. 눈을 감은 건 이번에도 혼자였습니다.'
+  }[status]
+  if(scene)add('education','학교 소식',status==='재학'?2:1,scene,p.education)
+ }
+ if(Number.isFinite(p.height)&&p.height>0){
+  const reach=Math.floor(p.height*1.25)
+  const high=reach<210
+  add('height','찬장 맨 위 칸',high?2:1,high?
+   '맨 위 칸의 찻잔을 꺼내려고 발판을 가져왔습니다. 그 위에 올라서니 찻잔 안에 먼지가 보였습니다.':
+   '서서 맨 위 칸의 찻잔을 꺼냈습니다. 그 뒤에서 잊고 있던 찻잔이 하나 더 나왔습니다.',
+   '키 '+p.height+'cm · 예상 손끝 높이 '+reach+'cm · 선반 210cm')
+ }
+ if(p.nationality){
+  const country=p.residence??p.home.split(/[,，]/)[1]?.trim()
+  const abroad=country&&country!==p.nationality
+  add('nationality','서류 정리',abroad?2:1,abroad?
+   '근처에 있는 '+p.nationality+' 재외공관의 업무 시간을 찾아봤습니다. 오늘은 이미 문을 닫았습니다.':
+   '여권 신청서의 국적 칸에 “'+p.nationality+'”까지 적고 사진을 찾으러 갔습니다.',
+   '국적 '+p.nationality+(country?' · 거주 국가 '+country:''))
+ }
  if(['서점 직원','서점원'].includes(p.job?.trim()))add('bookshop','서점',1,'집에 와서도 책등이 바깥을 향하게 가방을 정리했습니다.','서점 근무 · 새 원고')
  if(p.job==='제과점 직원')add('bakery','제과점',1,'집에 가져온 식빵을 가게에서 하던 대로 진열했습니다.','제과점 근무 · 새 원고')
  if(p.job==='회사원')add('office','퇴근 후',1,'집에 와서야 목에 걸린 사원증을 발견했습니다.','회사 근무 · 새 원고')
@@ -343,6 +379,7 @@ const places = [
  ['브라질/Brazil','상파울루/Sao Paulo','리우데자네이루/Rio de Janeiro'],['아르헨티나/Argentina','부에노스아이레스/Buenos Aires'],
  ['아랍에미리트/UAE','두바이/Dubai'],['이집트/Egypt','카이로/Cairo'],['남아프리카 공화국/South Africa','케이프타운/Cape Town','요하네스버그/Johannesburg']
 ].flatMap(([country,...cities])=>cities.map(city=>({
+ countries:country.toLowerCase().split('/'),
  label:city.split('/')[0]+', '+country.split('/')[0],
  keys:(city+'/'+country).toLowerCase().split('/')
 })))
@@ -353,6 +390,10 @@ function findPlaces(query){
  return places.filter(p=>words.every(word=>p.keys.some(key=>key.includes(word))))
   .sort((a,b)=>Number(b.keys.includes(words[0]))-Number(a.keys.includes(words[0])))
   .map(p=>p.label)
+}
+function countryName(value){
+ const text=value.trim()
+ return places.find(p=>p.countries.includes(text.toLowerCase()))?.label.split(', ')[1]??text
 }
 
 
@@ -451,30 +492,10 @@ function applyType(){
  fields.emotion.value=c?(c==='F'?4:2):3
  fields.plan.value=d?(d==='J'?4:2):3
 }
-function group(parent,title,key,values,multi=false){
- const row=el('div',$(parent))
- row.className='row'
- row.setAttribute('role','group')
- row.setAttribute('aria-label',title)
- el('span',row,title)
- const options=el('div',row)
- options.className='options'
- for(const [i,value] of values.entries()){
-  const label=el('label',options)
-  const input=el('input',label)
-  input.type=multi?'checkbox':'radio'
-  input.name=key
-  input.value=multi||i?value:''
-  input.defaultChecked=!multi&&!i
-  label.append(value)
- }
+for(const country of [...new Set(places.map(place=>place.label.split(', ')[1]))].sort((a,b)=>a.localeCompare(b,'ko'))){
+ $('#countries').append(new Option(country,country))
 }
-group('#traits','성격','traits',['정리정돈을 좋아함','먼저 말을 검','낯을 가림'],true)
-group('#traits','취미','hobbies',['독서','기타','작곡','요리'],true)
-group('#life','직업','job',['미정','서점 직원','제과점 직원','회사원'])
-group('#life','빵','bread',['미정','좋아함','싫어함'])
-group('#life','말투','style',['존댓말','반말','짧게'])
-for(const title of ['학력·다른 직업·자산','특기·재능·가치관','다른 음식·생활 습관','키·체중·혈액형','국적·출생지·언어','이상형','가족·주변 사람','지난 일·비밀·꿈']){
+for(const title of ['자산','특기·재능·가치관','체중·혈액형','출생지·언어','이상형','가족·주변 사람','지난 일·비밀·꿈']){
  const label=el('label',$('#records'),title)
  const memo=el('textarea',label)
  memo.name=title
@@ -496,9 +517,9 @@ function days(){
 const post={pair:true,visible:true,listened:true,first:false}
 const common={name:'민수',home:'서울, 대한민국',month:'4',day:'17'}
 const presets=[
- {...common,home:'도쿄, 일본',mbti:'ENFP',approach:4,emotion:4,plan:2},
- {...common,traits:['정리정돈을 좋아함'],hobbies:['독서'],job:'서점 직원',bread:'싫어함'},
- {...common,traits:['먼저 말을 검'],style:'반말'},
+ {...common,home:'도쿄, 일본',nationality:'대한민국',age:'24',height:'171',education:'대학교 졸업',selected:'nationality',mbti:'ENFP',approach:4,emotion:4,plan:2},
+ {...common,age:'21',education:'대학교 재학',height:'162',nationality:'대한민국',selected:'education'},
+ {...common,age:'27',day:'3',aging:'on',education:'대학교 졸업',height:'182',selected:'birthday'},
  {}
 ]
 let photo='',selected='',entries=[]
@@ -510,14 +531,13 @@ function load(index,clear=false){
   presets[index]={}
  }else if(active>=0){
   const data=new FormData(form)
-  presets[active]={...Object.fromEntries(data),traits:data.getAll('traits'),hobbies:data.getAll('hobbies'),photo,selected}
+  presets[active]={...Object.fromEntries(data),photo,selected,birthdayMode}
  }
  active=index
  photo=''
 
  closeCities()
  form.reset()
- fields.name.setCustomValidity("")
 
  const values=presets[index]
  month.value=values.month||''
@@ -526,29 +546,28 @@ function load(index,clear=false){
   const value=values[field.name]
   if(!field.name||!value)continue
   if(field.type==='checkbox')field.checked=value.includes(field.value)
-  else if(field.type==='radio')field.checked=value===field.value
   else field.value=value
  }
  validateHome()
  fields.name.setCustomValidity(fields.name.value.trim()?'':'이름을 적어 주세요.')
  preset.value=preset.options[index].value
- selected=values.selected??(index===2?'072':'')
- $('#life').open=index===1||index===2
- $('#bio').open=false
+ selected=values.selected??''
+ birthdayMode=values.birthdayMode??false
  setPhoto(values.photo||'')
  render()
 }
 function profile(){
- const data=new FormData(form), traits=data.getAll('traits')
  return {
   mbti:fields.mbti.value,age:fields.age.value,gender:fields.gender.value,
   interest:fields.interest.value,attraction:fields.attraction.value,
   ...Object.fromEntries(scales.map(([key])=>[key,Number(fields[key].value)])),
   name:fields.name.value.trim(),home:home.validity.valid?home.value.trim():'',
   birthday:day.value?month.value+'-'+day.value:'',
-  orderly:traits.includes('정리정돈을 좋아함'),initiates:traits.includes('먼저 말을 검'),hesitates:traits.includes('낯을 가림'),
-  hobbies:data.getAll('hobbies'),job:data.get('job'),style:data.get('style'),
-  likes:data.get('bread')==='좋아함'?['빵']:[],dislikes:data.get('bread')==='싫어함'?['빵']:[]
+  aging:fields.aging.checked,education:fields.education.value,
+  height:fields.height.validity.valid?fields.height.valueAsNumber:null,
+  nationality:countryName(fields.nationality.value),
+  residence:countryName(home.value.split(/[,，]/)[1]||''),
+  today:birthdayMode?month.value+'-'+day.value:'4-3'
  }
 }
 function faces(){
@@ -598,14 +617,24 @@ $('#next').onclick=()=>{
  selected=entries[(entries.findIndex(x=>x.id===selected)+1)%entries.length].id
  show()
 }
+let birthdayMode=false
+$('#birthdayView').onclick=()=>{
+ birthdayMode=!birthdayMode
+ selected=birthdayMode?'birthday':''
+ render()
+}
 function render(input){
+ if(input&&['month','day','aging','age'].includes(input.name))birthdayMode=!!day.value&&!(month.value==='4'&&day.value==='3')
+
  const p=profile()
  for(const [key] of scales)fields[key].parentElement.querySelector('output').value=p[key]+'/5'
 
  entries=evening(p,post)
  faces()
- $('#person').textContent=p.name||'새 사람'
- $('#date').textContent=[p.home,p.mbti,'4월 3일','비'].filter(Boolean).join(' · ')
+ $('#person').textContent=[p.name||'새 사람',p.age!==''?'만 '+p.age+'세':''].filter(Boolean).join(' · ')
+ $('#birthdayView').hidden=!p.birthday||p.birthday==='4-3'||!entries.length
+ $('#birthdayView').textContent=birthdayMode?'4월 3일로 돌아가기':'생일 소식 보기'
+ $('#date').textContent=[p.home,p.mbti,birthdayMode?month.value+'월 '+day.value+'일 · 생일 미리보기':'4월 3일','비'].filter(Boolean).join(' · ')
  const feed=$('#feed')
  feed.replaceChildren()
  for(const x of entries){
@@ -614,25 +643,17 @@ function render(input){
   row.append(x.text)
  }
  let message=''
- if(p.dislikes.length){
-  message='빵을 싫어해서 내일 먹을 빵을 기대하는 소식은 빠졌습니다.'
-  el('p',feed,message)
- }
  if(input){
-  const id=({mbti:'habits',plan:'habits',emotion:'feeling',approach:'greeting',visit:'browse',reply:'072',write:'post',traits:input.value==='정리정돈을 좋아함'?'023':'072',style:'072',
-   hobbies:({'독서':'023','작곡':'007','기타':'030','요리':'013'})[input.value],
-   bread:'006',job:({'서점 직원':'bookshop','제과점 직원':'bakery','회사원':'office'})[p.job],
-   day:'birthday',month:'birthday'})[input.name]
+  const id=({mbti:'habits',plan:'habits',emotion:'feeling',approach:'greeting',visit:'browse',reply:'072',write:'post',
+   day:'birthday',month:'birthday',aging:'birthday',age:'birthday',height:'height',nationality:'nationality',education:'education'})[input.name]
   const match=entries.find(x=>x.id===id)
   if(match){
    selected=id
    message=match.title+' · '+match.why
-   if(input.name==='style')message='첫 댓글 · '+(p.style||'존댓말')
-   if(input.name==='traits'&&p.initiates&&p.hesitates&&id==='072')message='먼저 말 걸기와 낯가림을 함께 고르면 첫 댓글은 기본 비중으로 돌아갑니다.'
   }else if(['visit','reply','write'].includes(input.name)){
    selected=''
    message=p.visit===1?'게시판에 방문하지 않아 글과 댓글도 생기지 않습니다.':'이 활동을 하지 않습니다.'
-  }else if(['job','day','month','hobbies'].includes(input.name))selected=''
+  }else if(id)selected=''
  }
  $('#status').textContent=message
  show()
