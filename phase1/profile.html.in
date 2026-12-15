@@ -36,7 +36,20 @@ aside{border-left:1px solid var(--line);background:linear-gradient(var(--tint),t
 .face{grid-template:100% / 100%}.face img{width:100%;height:100%;min-height:0;object-fit:cover}
 .names{flex:1;min-width:130px}
 .names label,.row{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center}
-.names label+label{margin-top:8px}
+.search{position:relative;margin-top:8px}
+#cities{position:absolute;top:100%;right:0;z-index:2;width:100%;max-height:210px;overflow:auto;background:var(--paper);border:1px solid var(--accent);box-shadow:2px 3px 0 #22434222}
+#cities div{padding:7px 12px;cursor:pointer;border-bottom:1px dotted var(--line)}
+#cities div:hover,#cities [aria-selected=true]{background:var(--tint);color:var(--accent)}
+.scale{display:grid;grid-template-columns:100px 60px minmax(0,1fr) 60px 32px;align-items:center;gap:5px;padding:5px 0}
+.scale input{width:100%;margin:0;cursor:pointer;height:26px}
+.scale small:first-of-type{text-align:right}
+.scale output{font-size:13px;color:var(--accent)}
+@media(max-width:900px){
+ .scale{grid-template-columns:60px minmax(0,1fr) 60px 32px}
+ .scale span{grid-column:1/-1}
+ .search label{display:block}
+ .search input{display:block;width:100%}
+}
 summary{padding:10px 0;color:var(--accent)}
 details{border-top:1px solid var(--line)}
 .row{padding:5px 0;border-top:1px dotted var(--line)}
@@ -90,14 +103,29 @@ body.done .layout{display:block}
 </div>
 <div class="names">
 <label>이름<input type="text" name="name" required maxlength="48" placeholder="민수"></label>
-<label>도시<input type="text" name="home" required maxlength="48" placeholder="서울"></label>
+<div class="search">
+<label>도시·국가<input type="text" name="home" required maxlength="80" placeholder="도쿄 또는 일본" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cities" aria-describedby="hint"></label>
+<div id="cities" role="listbox" aria-label="거주지 후보" hidden></div>
+</div>
+<small id="hint">목록에 없다면 ‘도시, 국가’로 직접 적어 주세요.</small>
 </div>
 </div>
-<details id="traits" open><summary>평소 모습 <small>여러 개 선택</small></summary></details>
+<div class="row"><label for="age">만 나이</label><div class="options"><input id="age" name="age" type="number" min="0" max="150" step="1" placeholder="미정" style="width:90px">
+<label>성별 <select name="gender"><option>미정</option><option>여성</option><option>남성</option><option>논바이너리</option><option>기타</option></select></label></div></div>
+<details><summary>연애와 끌림 <small>선택 사항</small></summary>
+<label class="row">관심 대상<select name="interest"><option>미정</option><option>여성</option><option>남성</option><option>논바이너리</option><option>성별 무관</option><option>연애 감정 없음</option></select></label>
+<label class="row">성적 끌림<select name="attraction"><option>미정</option><option>유성애</option><option>무성애</option><option>회색무성애</option><option>데미섹슈얼</option></select></label>
+<small>연애 사건은 아직 없습니다. 나이를 모르거나 한쪽만 성인이면 연애를 보류합니다.</small>
+</details>
+<details id="personality" open><summary>성격　<small>유형을 고른 뒤 직접 조절할 수 있어요.</small></summary>
+<label class="row">MBTI<select name="mbti"><option value="">직접 설정</option></select></label>
+</details>
+<details id="online" open><summary>게시판 습관　<small>성격과 따로 설정합니다.</small></summary></details>
+<details id="traits"><summary>평소 모습과 취미</summary></details>
 <details id="life"><summary>일과 입맛, 말투</summary></details>
 <details id="bio"><summary>생일과 나이</summary>
 <div class="row">생일<div class="options"><select name="month" aria-label="생월"></select><select name="day" aria-label="생일 날짜"></select></div></div>
-<label class="row">나이<input name="age" type="number" min="0" step="1" placeholder="만 나이"></label>
+
 <div class="options"><label><input type="checkbox" name="aging">생일마다 나이 먹기</label></div>
 <small>생일 소식은 예시 날짜인 4월 3일에 확인할 수 있습니다. 나이 변화는 기록만 합니다.</small>
 </details>
@@ -129,6 +157,7 @@ body.done .layout{display:block}
 </main>
 <script>
 /* RULES */
+/* LOCATIONS */
 const $=q=>document.querySelector(q)
 const form=$('form'), fields=form.elements
 const el=(tag,parent,text='')=>{
@@ -136,6 +165,93 @@ const el=(tag,parent,text='')=>{
  node.textContent=text
  parent.append(node)
  return node
+}
+const home=fields.home, list=$('#cities')
+let cursor=-1
+function validateHome(){
+ const parts=home.value.split(/[,，]/)
+ home.setCustomValidity(parts.length===2&&parts.every(part=>part.trim())?'':'목록에서 고르거나 도시, 국가 형식으로 입력해 주세요.')
+ $('#hint').textContent=home.value&&!home.validity.valid&&!findPlaces(home.value).length?'검색 결과가 없습니다. 도시, 국가 형식으로 직접 적어 주세요.':'목록에 없다면 ‘도시, 국가’로 직접 적어 주세요.'
+}
+function closeCities(){
+ cursor=-1
+ list.hidden=true
+ home.setAttribute('aria-expanded','false')
+ home.removeAttribute('aria-activedescendant')
+}
+function chooseCity(label){
+ home.value=label
+ validateHome()
+ closeCities()
+ render()
+}
+function searchCities(){
+ closeCities()
+ list.replaceChildren()
+ const matches=findPlaces(home.value)
+ for(const [i,label] of matches.entries()){
+  const option=el('div',list,label)
+  option.id='city-'+i
+  option.setAttribute('role','option')
+  option.onmousedown=e=>e.preventDefault()
+  option.onclick=()=>chooseCity(label)
+ }
+ if(matches.length){
+  list.hidden=false
+  list.scrollTop=0
+  home.setAttribute('aria-expanded','true')
+ }
+}
+home.oninput=searchCities
+home.onfocus=()=>home.select()
+home.onblur=closeCities
+home.onkeydown=e=>{
+ if(e.isComposing||e.keyCode===229)return
+ if(e.key==='Escape')return closeCities()
+ if(e.key==='Enter'&&!list.hidden){
+  e.preventDefault()
+  chooseCity(list.children[Math.max(0,cursor)].textContent)
+ }
+ if(!['ArrowUp','ArrowDown'].includes(e.key))return
+ e.preventDefault()
+ if(list.hidden)searchCities()
+ if(list.hidden)return
+ const items=list.children
+ if(cursor>=0)items[cursor].setAttribute('aria-selected','false')
+ cursor=cursor<0?(e.key==='ArrowDown'?0:items.length-1):(cursor+(e.key==='ArrowDown'?1:-1)+items.length)%items.length
+ const option=items[cursor]
+ option.setAttribute('aria-selected','true')
+ home.setAttribute('aria-activedescendant',option.id)
+ option.scrollIntoView({block:'nearest'})
+}
+const scales=[
+ ['approach','먼저 다가가기','기다림','먼저 인사'],
+ ['emotion','감정 표현','담담하게','솔직하게'],
+ ['plan','계획성','즉흥적','계획적'],
+ ['visit','방문','안 봄','수시로'],
+ ['write','새 글','안 씀','자주 씀'],
+ ['reply','댓글','안 씀','자주 씀']
+]
+for(const a of 'EI')for(const b of 'NS')for(const c of 'FT')for(const d of 'PJ'){
+ const type=a+b+c+d
+ fields.mbti.add(new Option(type,type))
+}
+for(const [i,[key,title,left,right]] of scales.entries()){
+ const row=el('label',i<3?$('#personality'):$('#online'))
+ row.className='scale'
+ el('span',row,title)
+ el('small',row,left)
+ const slider=el('input',row)
+ Object.assign(slider,{type:'range',name:key,min:1,max:5,defaultValue:'3'})
+ slider.setAttribute('aria-label',title)
+ el('small',row,right)
+ el('output',row)
+}
+function applyType(){
+ const [a,,c,d]=fields.mbti.value
+ fields.approach.value=a?(a==='E'?4:2):3
+ fields.emotion.value=c?(c==='F'?4:2):3
+ fields.plan.value=d?(d==='J'?4:2):3
 }
 function group(parent,title,key,values,multi=false){
  const row=el('div',$(parent))
@@ -160,7 +276,7 @@ group('#traits','취미','hobbies',['독서','기타','작곡','요리'],true)
 group('#life','직업','job',['미정','서점 직원','제과점 직원','회사원'])
 group('#life','빵','bread',['미정','좋아함','싫어함'])
 group('#life','말투','style',['존댓말','반말','짧게'])
-for(const title of ['학력·다른 직업·자산','특기·재능·가치관','다른 음식·생활 습관','키·체중·혈액형','국적·출생지·언어','성별·연애 지향·이상형','가족·주변 사람','지난 일·비밀·꿈']){
+for(const title of ['학력·다른 직업·자산','특기·재능·가치관','다른 음식·생활 습관','키·체중·혈액형','국적·출생지·언어','이상형','가족·주변 사람','지난 일·비밀·꿈']){
  const label=el('label',$('#records'),title)
  const memo=el('textarea',label)
  memo.name=title
@@ -180,9 +296,9 @@ function days(){
  day.required=!!month.value
 }
 const post={pair:true,visible:true,listened:true,first:false}
-const common={name:'민수',home:'서울',month:'4',day:'17'}
+const common={name:'민수',home:'서울, 대한민국',month:'4',day:'17'}
 const presets=[
- {...common},
+ {...common,home:'도쿄, 일본',mbti:'ENFP',approach:4,emotion:4,plan:2},
  {...common,traits:['정리정돈을 좋아함'],hobbies:['독서'],job:'서점 직원',bread:'싫어함'},
  {...common,traits:['먼저 말을 검'],style:'반말'},
  {}
@@ -201,9 +317,10 @@ function load(index,clear=false){
  active=index
  photo=''
 
+ closeCities()
  form.reset()
  fields.name.setCustomValidity("")
- fields.home.setCustomValidity("")
+
  const values=presets[index]
  month.value=values.month||''
  days()
@@ -214,6 +331,8 @@ function load(index,clear=false){
   else if(field.type==='radio')field.checked=value===field.value
   else field.value=value
  }
+ validateHome()
+ fields.name.setCustomValidity(fields.name.value.trim()?'':'이름을 적어 주세요.')
  preset.value=preset.options[index].value
  selected=values.selected??(index===2?'072':'')
  $('#life').open=index===1||index===2
@@ -224,7 +343,10 @@ function load(index,clear=false){
 function profile(){
  const data=new FormData(form), traits=data.getAll('traits')
  return {
-  name:fields.name.value.trim(),home:fields.home.value.trim(),
+  mbti:fields.mbti.value,age:fields.age.value,gender:fields.gender.value,
+  interest:fields.interest.value,attraction:fields.attraction.value,
+  ...Object.fromEntries(scales.map(([key])=>[key,Number(fields[key].value)])),
+  name:fields.name.value.trim(),home:home.validity.valid?home.value.trim():'',
   birthday:day.value?month.value+'-'+day.value:'',
   orderly:traits.includes('정리정돈을 좋아함'),initiates:traits.includes('먼저 말을 검'),hesitates:traits.includes('낯을 가림'),
   hobbies:data.getAll('hobbies'),job:data.get('job'),style:data.get('style'),
@@ -270,7 +392,7 @@ file.onchange=async()=>{
 function show(){
  const entry=entries.find(x=>x.id===selected)||entries[0]
  selected=entry?.id||''
- $('#story').textContent=entry?.text||'이름과 도시를 적으면 이곳에 첫 소식이 보입니다.'
+ $('#story').textContent=entry?.text||'이름을 적고 거주지를 선택하면 첫 소식이 보입니다.'
  $('#next').hidden=entries.length<2
 }
 $('#jump').onclick=()=>$('#sample').scrollIntoView({block:'center'})
@@ -280,10 +402,12 @@ $('#next').onclick=()=>{
 }
 function render(input){
  const p=profile()
+ for(const [key] of scales)fields[key].parentElement.querySelector('output').value=p[key]+'/5'
+
  entries=evening(p,post)
  faces()
  $('#person').textContent=p.name||'새 사람'
- $('#date').textContent=[p.home,'4월 3일','비'].filter(Boolean).join(' · ')
+ $('#date').textContent=[p.home,p.mbti,'4월 3일','비'].filter(Boolean).join(' · ')
  const feed=$('#feed')
  feed.replaceChildren()
  for(const x of entries){
@@ -297,7 +421,7 @@ function render(input){
   el('p',feed,message)
  }
  if(input){
-  const id=({traits:input.value==='정리정돈을 좋아함'?'023':'072',style:'072',
+  const id=({mbti:'habits',plan:'habits',emotion:'feeling',approach:'greeting',visit:'browse',reply:'072',write:'post',traits:input.value==='정리정돈을 좋아함'?'023':'072',style:'072',
    hobbies:({'독서':'023','작곡':'007','기타':'030','요리':'013'})[input.value],
    bread:'006',job:({'서점 직원':'bookshop','제과점 직원':'bakery','회사원':'office'})[p.job],
    day:'birthday',month:'birthday'})[input.name]
@@ -307,6 +431,9 @@ function render(input){
    message=match.title+' · '+match.why
    if(input.name==='style')message='첫 댓글 · '+(p.style||'존댓말')
    if(input.name==='traits'&&p.initiates&&p.hesitates&&id==='072')message='먼저 말 걸기와 낯가림을 함께 고르면 첫 댓글은 기본 비중으로 돌아갑니다.'
+  }else if(['visit','reply','write'].includes(input.name)){
+   selected=''
+   message=p.visit===1?'게시판에 방문하지 않아 글과 댓글도 생기지 않습니다.':'이 활동을 하지 않습니다.'
   }else if(['job','day','month','hobbies'].includes(input.name))selected=''
  }
  $('#status').textContent=message
@@ -316,8 +443,10 @@ form.oninput=e=>{
  const input=e.target
  if(input===file)return
 
+ if(input===fields.mbti)applyType()
  if(input===month)days()
- if(input===fields.name||input===fields.home)input.setCustomValidity(input.value.trim()?'':'공백 외의 글자를 적어 주세요.')
+ if(input===home)validateHome()
+ if(input===fields.name)input.setCustomValidity(input.value.trim()?'':'공백 외의 글자를 적어 주세요.')
  render(input)
 }
 preset.onchange=()=>load(preset.selectedIndex)

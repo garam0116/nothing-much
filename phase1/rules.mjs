@@ -42,8 +42,18 @@ function evening(p, post) {
  add('030','빗소리',music?3:1,'창틀에 떨어지는 빗소리에 맞춰 책상을 두드렸습니다.',music?'취미에 기타 또는 작곡':'비 오는 밤')
  const books=has('hobbies','독서')
  add('023','책장 정리',(books?2:1)*(p.orderly?2:1),'책을 색깔순으로 꽂았습니다. 찾는 데는 시간이 좀 걸립니다.',[books&&'독서',p.orderly&&'정리정돈'].filter(Boolean).join(' · ')||'집에 책장이 있음')
- add('072','첫 댓글',comment.weight,(name==='유이'?'로빈':'유이')+'의 연주에 댓글을 달았습니다. “'+quote+'”',
- p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음')
+ const frequency=value=>[0,0,0.5,1,1.5,2][value??3]
+ const visit=frequency(p.visit)
+ if(p.visit!=null){
+  add('browse','게시판 방문',visit,'자유게시판을 새로 고쳤습니다. 맨 위에는 아직 같은 글이 있습니다.','방문 '+p.visit+'/5')
+  add('post','새 글',visit*frequency(p.write),'자유게시판에 글을 올렸습니다. “다들 비 올 때 뭐 들으세요?”','방문 × 새 글 '+p.write+'/5')
+  add('greeting','인사',1+Math.abs(p.approach-3)/2,p.approach>3?'엘리베이터에서 먼저 인사를 건넸습니다.':p.approach<3?'인사할 타이밍을 놓쳐 층수만 봤습니다.':'이웃과 고개를 숙여 인사했습니다.','먼저 다가가기 '+p.approach+'/5')
+  add('feeling','감정 표현',1+Math.abs(p.emotion-3)/2,p.emotion>3?'좋아하는 곡이 나오자 박수를 쳤습니다.':p.emotion<3?'좋아하는 곡이 나오자 발끝만 움직였습니다.':'좋아하는 곡을 흥얼거렸습니다.','감정 표현 '+p.emotion+'/5')
+  const subject=p.mbti?.[1]==='N'?'언젠가 열 공연':p.mbti?.[1]==='S'?'내일 장보기':'주말 산책'
+  add('habits','계획',1+Math.abs(p.plan-3)/2,subject+'에 대해 '+(p.plan>3?'준비 목록을 세 줄 적었습니다.':p.plan<3?'한참 생각하다가 일단 과자를 뜯었습니다.':'달력에 한 줄 적었습니다.'),'계획성 '+p.plan+'/5')
+ }
+ add('072','첫 댓글',comment.weight*visit*frequency(p.reply),(name==='유이'?'로빈':'유이')+'의 연주에 댓글을 달았습니다. “'+quote+'”',
+ (p.visit!=null?'방문 × 댓글 '+p.reply+'/5 · ':'')+(p.initiates&&!p.hesitates?'먼저 말을 검':p.hesitates&&!p.initiates?'낯을 가림':'연주를 두 번 들음'))
  const bread=has('likes','빵')
  add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')
  if(/^0?4[.\/-]0?3$/.test(p.birthday?.trim()))add('birthday','생일',1,'케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.','오늘 생일 · 새 원고')

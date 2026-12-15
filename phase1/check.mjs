@@ -1,4 +1,5 @@
 // node phase1/check.mjs
+import {findPlaces} from './locations.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {judge,conditions,labels,evening} from './rules.mjs'
@@ -82,4 +83,14 @@ assert.equal(share({job:'회사원'},'office'),.2)
 for(const item of choices({hobbies:['요리','작곡']})){
  if(['007','013'].includes(item.id))assert.ok(original.includes(item.text.slice(4)))
 }
+for(const query of ['도쿄','일본','tok','東京','도쿄, 일본','Tokyo Japan']){
+ assert.equal(findPlaces(query)[0],'도쿄, 일본')
+}
+assert.deepEqual(findPlaces('런던').sort(),['런던, 영국','런던, 캐나다'])
+assert.deepEqual(findPlaces('없는도시'),[])
+const settings={approach:2,emotion:2,plan:4,visit:3,reply:3,write:3}
+for(const id of ['browse','post','072'])assert.equal(share({...settings,visit:1},id),0)
+assert.equal(share({...settings,reply:1},'072'),0)
+assert.equal(share({...settings,write:1},'post'),0)
+assert.ok(share({...settings,reply:5},'072')>share(settings,'072'))
 console.log('12개 사건, 판정 '+n+'건 및 프로필 선택·원고 확인 완료')
