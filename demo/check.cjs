@@ -1,0 +1,96 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('fs')
+const shots={}
+;(async()=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM})
+try{
+for(let width of [360,1440,768,1184]){
+const p=await browser.newPage({viewport:{width,height:850}})
+p.setDefaultTimeout(5000)
+const errors=[]
+p.on('pageerror',e=>{errors.push(e);console.error(e)})
+await p.clock.install()
+await p.setContent(fs.readFileSync('index.html','utf8'))
+await p.evaluate(()=>document.fonts.ready)
+const check=async()=>assert(await p.evaluate(()=>Array.from(document.querySelectorAll('html,dialog,#page,form')).every(el=>el.scrollWidth<=el.clientWidth+1)))
+// Preview hosts can attach their theme class to either root element.
+for(const target of ['html','body']){
+ await p.evaluate(selector=>document.querySelector(selector).classList.add('light'),target)
+ const bounds=await p.locator('main').boundingBox()
+ assert(bounds.width>=Math.min(width*0.95,width<=830?620:1100),target+' theme collapsed main')
+ assert.equal((await p.locator('#clock .status-dot').boundingBox()).width,9)
+ await check()
+ await p.evaluate(selector=>document.querySelector(selector).classList.remove('light'),target)
+}
+const click=s=>p.locator(s).first().click()
+assert.equal(await p.locator('#page h2').first().innerText(),'최근 소식')
+assert.equal(await p.locator('[data-mode]').count(),0)
+shots[width+'-0']=await p.screenshot({fullPage:true})
+const first=await p.innerText('.item p')
+await click('#advance')
+assert.equal(await p.locator('.item p').nth(1).innerText(),first)
+assert.match(await p.innerText('.item p'),/빵 사진/)
+assert.match(await p.innerText('.post'),/오늘은 집에서/)
+await check()
+await click('[data-menu=people]')
+shots[width+'-1']=await p.screenshot({fullPage:true})
+await p.fill('#lookup','런던')
+assert.equal(await p.locator('.entry').count(),1)
+await click('[data-menu=board]')
+await click('[data-to="post/1"]')
+await p.evaluate(()=>window.scrollTo(0,130))
+const y=await p.evaluate(()=>scrollY)
+await click('.item .author[data-to="person/1"]')
+assert((await p.innerText('#page')).includes('개인 기억'))
+await click('[data-to=back]')
+assert((await p.innerText('#page')).includes('공개 댓글 1'))
+assert.equal(await p.evaluate(()=>scrollY),y)
+await click('#world')
+await click('[data-to=new]')
+await check()
+shots[width+'-2']=await p.screenshot()
+await p.fill('[name=name]','Alicia Catherine Longlonglonglonglonglong')
+await p.fill('[name=home]','東京')
+await click('#cities div')
+await p.fill('[name=home]','東京都千代田区丸の内, 日本')
+await click('#personality summary')
+await p.selectOption('[name=mbti]','INTP')
+await p.setInputFiles('#file',{name:'photo.png',mimeType:'image/png',buffer:shots['360-0']})
+await p.waitForSelector('#remove')
+await check()
+await click('form .primary')
+await check()
+const before=await p.innerText('.item p')
+await p.evaluate(()=>window.scrollTo(0,0))
+await p.clock.fastForward(20500)
+assert.notEqual(await p.innerText('.item p'),before)
+await click('.item .author')
+await click('[data-to="edit/0"]')
+assert.equal(await p.inputValue('[name=mbti]'),'INTP')
+await p.setInputFiles('#file',{name:'photo2.png',mimeType:'image/png',buffer:shots['360-1']})
+await p.waitForFunction(()=>document.querySelector('#file').files.length===0)
+await click('#remove')
+await click('form .primary')
+assert.equal(await p.locator('.avatar img').count(),0)
+await check()
+assert.deepEqual(errors,[])
+console.log(width,'OK')
+await p.close()
+}
+if(process.argv[2]){
+ const image=(width,i)=>`<img alt="${width}px" src="data:image/png;base64,${shots[width+'-'+i].toString('base64')}">`
+ const sections=['시간순 홈','인명부　이름과 도시 검색','인명부　새 사람 등록']
+ fs.writeFileSync(process.argv[2],`<!doctype html><html lang="ko"><meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1"><title>Nothing Much · 화면 비교</title>
+ <style>body{margin:auto;width:94%;max-width:1340px;color:#204967;font:16px/1.6 sans-serif}
+ h1{font-size:24px}section{border-top:1px solid #c2d9e8;margin:28px 0}div{display:grid;grid-template-columns:4fr 1fr;gap:16px}
+ img{width:100%;cursor:zoom-in}dialog{padding:0;border:0;max-width:98vw}dialog img{display:block;width:auto;max-width:98vw;cursor:zoom-out}
+ @media(max-width:700px){div{display:block}img{max-width:100%}div img+img{max-width:360px}}</style>
+ <h1>Nothing Much　홈과 인명부</h1>데스크톱 1440px · 모바일 360px　화면을 누르면 크게 볼 수 있습니다.
+ ${sections.map((name,i)=>`<section><h2>${name}</h2><div>${image(1440,i)}${image(360,i)}</div></section>`).join('')}
+ <dialog onclick="this.close()"></dialog><script>
+ const box=document.querySelector('dialog')
+ for(const img of document.images)img.onclick=()=>{box.replaceChildren(img.cloneNode());box.showModal()}
+ </script></html>`)
+}
+}finally{await browser.close()}
+})()

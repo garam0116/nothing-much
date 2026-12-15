@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nothing Much · 오늘의 소식</title>
+<!-- base -->
+<style>
+body{--ink:#283e55;--accent:#81532d;--line:#d6c8ac;--paper:#fffefa;--tint:#faf1de;
+background:linear-gradient(#669dc515 1px,transparent 1px),linear-gradient(90deg,#669dc515 1px,transparent 1px),#fbf4e4;background-size:16px 16px}
+main{width:min(1100px,96%);margin:18px auto}
+#shell,dialog{background:var(--paper);border:2px solid var(--accent);box-shadow:4px 4px #43658b33}
+.line,nav,.actions,.item,.meta,.bottom{display:flex;align-items:center;gap:10px}
+.line,.bottom{justify-content:space-between}
+.bottom,.meta,.actions{flex-wrap:wrap}
+.bottom{font-size:13px;color:var(--accent);margin:10px 0}
+button{border-radius:0;padding:5px 11px}
+button[aria-pressed=true],button.primary{color:white;background:var(--accent);border-color:var(--accent)}
+.banner{position:relative;height:142px;overflow:hidden;background:#62baff}
+canvas{width:100%;height:100%;image-rendering:pixelated}
+.banner h1{position:absolute;left:10%;top:19%;font-size:40px;letter-spacing:-2px;color:#fffef2;
+text-shadow:2px 2px #24548b,-2px -2px #24548b,2px -2px #24548b,-2px 2px #24548b,0 5px #24548b}
+nav{gap:0;border-block:1px solid var(--accent);background:var(--tint)}
+nav button{flex:0 1 131px;padding:10px 0;border:0;border-right:1px solid var(--line);background:transparent}
+nav small{margin-left:auto;padding:0 16px}
+#page{padding:20px}
+.columns{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start}
+h2,.title{color:var(--accent);font-size:16px}
+.title{padding:7px 10px;background:var(--tint);border-block:1px solid var(--line);margin-bottom:2px}
+.title button,.plain,.author,.story,.back{background:none;border:none;padding:0;color:var(--accent)}
+.title button,.author,.back{font-size:13px}
+.author,.story,.plain,.back,.title button{text-underline-offset:4px}
+.author,.back,.title button{text-decoration:underline}
+button:hover{text-decoration:underline;text-underline-offset:4px}
+.item{gap:14px;padding:13px 10px;border-bottom:1px dashed var(--line)}
+#lookup{width:100%;margin:12px 0}
+.entry .back{margin-left:auto;flex:none}
+.entry p{font-size:14px}
+.item>div,.line>*,.meta>*{min-width:0}
+.avatar{display:grid;place-items:center;flex:none;width:58px;height:58px;background:var(--tint);border:1px solid var(--line);color:var(--accent);font-size:25px;padding:0}
+.avatar img{width:100%;height:100%;min-height:0;object-fit:cover}
+.pixel{image-rendering:pixelated}
+.meta{gap:3px 10px;margin-bottom:2px}
+.meta .author{font-size:16px;font-weight:bold;text-decoration:none}
+.meta .author:hover{text-decoration:underline}
+small,time,.author{font-size:13px}
+time,small{color:#576d81}
+time{white-space:nowrap}
+.post{padding:11px 8px;border-bottom:1px dashed var(--line);display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px}
+.story{text-align:left;color:var(--ink)}
+.count{color:#b45b26;font-size:13px}
+.post .author{justify-self:end}
+.letter{margin:18px 0 0;background:#fff8e4;border:1px solid #e5cf96;padding:13px 15px}
+.letter p,article p{margin:8px 0}
+article{padding:14px 10px}
+#shell footer{padding:8px 18px;background:var(--tint);font-size:13px;color:var(--accent)}
+#clock > .status-dot{display:inline-block;height:9px;width:9px;background:#5ac988;border:1px solid #348159;margin-right:8px}
+#clock > .status-dot.paused{background:#e9bd74;border-color:#98581d}
+svg{vertical-align:-3px;margin-right:7px}
+dialog{width:min(940px,96%);padding:0;color:inherit;max-height:95dvh}
+dialog::backdrop{background:#192b4899}
+dialog header button{padding:1px 9px;color:var(--accent)}
+dialog .photo{max-width:100px}
+#note{margin:0 10px 12px}
+#page:focus{outline:0}
+#page>.columns>div{min-width:0}
+@media(max-width:830px){
+ .columns{grid-template-columns:minmax(0,1fr)}
+ main{max-width:620px;margin:8px auto}
+ nav small{display:none}
+ nav button{flex:auto;font-size:13px;white-space:nowrap}nav svg{margin-right:3px;width:14px}
+ #page{padding:10px}
+ .banner{height:100px}
+ canvas{width:660px;position:absolute;left:50%;transform:translateX(-50%)}
+ .banner h1{left:6%;font-size:27px;top:22%}
+ .item{padding:12px 4px;align-items:start;gap:10px}
+ .avatar{width:48px;height:48px}
+ .post{grid-template-columns:1fr;gap:2px}
+ .post .author{justify-self:start}
+ .bottom{justify-content:center}
+ .meta{gap:0 7px}
+ #shell footer{padding:8px;gap:4px}
+ .title{padding:7px}
+ .item p{line-height:1.8}
+ .line{flex-wrap:wrap}
+}
+</style>
+<body>
+<main>
+<div class="bottom"><label>글꼴 <select id="font"><option value="Galmuri">갈무리 11</option><option value="Mona">모나 (설치 시)</option><option value="sans-serif">기본 고딕</option></select></label>
+<button id="world">첫 방문 체험</button>
+</div>
+<div id="shell">
+<div class="banner"><canvas width="560" height="78" aria-hidden="true"></canvas><h1>Nothing Much</h1></div>
+<nav></nav>
+<div id="page" tabindex="-1"></div>
+<footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
+</div>
+<div class="bottom"><span>새로고침하면 초기화됩니다.</span><span id="fontInfo"></span></div>
+</main>
+<dialog aria-labelledby="editorTitle">
+<header><b id="editorTitle">인명부</b><button id="cancel">닫기 ×</button></header>
+<!-- editor -->
+<p id="note" class="sub">사진과 입력 내용은 새로고침하면 사라집니다.</p>
+</dialog>
+<script>
+/* art */
+/* editor */
+/* app */
+</script></body></html>
