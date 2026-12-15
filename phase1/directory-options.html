@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인명부 연구실 · Nothing Much</title>
+<style>
+@font-face{font-family:G;src:url(Galmuri11.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(#24483918 .8px,transparent 1px) 0 0/6px 6px,#edf2ed;color:#233e39;font:15px/1.65 G,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{width:min(1120px,95%);margin:24px auto}
+header,section,article{background:#fffefa;border:1px solid #9fb9af}
+header,.row,.ends{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{background:#18574e;color:white;padding:8px 16px}
+section,article{padding:16px}
+section{border-top:0}
+h1,h2,p{margin:0}h1{font-size:18px}h2{font-size:17px}
+small,.ends,footer{font-size:13px;color:#52665e}
+.grid,.cards,.base{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.base{grid-template-columns:2fr 2fr 1fr 2fr}
+input,select,button{font:inherit;color:inherit;accent-color:var(--accent,#126558);min-width:0}
+input:not([type=range]),select,button{padding:5px 7px;border:1px solid #aec2b9;background:white;border-radius:2px}
+input,select{width:100%;display:block;margin:3px 0}
+select,button,input[type=range]{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:var(--accent,#126558);color:white}
+label{display:block;min-width:0}
+details{margin-top:10px;border-top:1px dotted #98b7aa;padding-top:9px}
+summary{cursor:pointer;margin-bottom:6px}
+aside{margin-top:8px;background:#edf4ee;padding:7px 10px}
+.cards{margin:16px 0}
+article>p{min-height:50px}article{--accent:#146954;--wash:#e4f3eb;border-top:4px solid var(--accent);display:flex;flex-direction:column;gap:10px}
+article:nth-child(2){--accent:#455b91;--wash:#eaf0fb}
+article:nth-child(3){--accent:#935128;--wash:#fbefde}
+h2,b,output{color:var(--accent)}
+.tag{font-size:13px;background:var(--accent);color:white;padding:2px 7px}
+.start{min-height:78px;background:var(--wash);padding:9px;display:flex;flex-direction:column;justify-content:center}
+.start .row{gap:4px;justify-content:start}
+.start button{font-size:13px}
+.scale{border-bottom:1px dotted #b1c4bc;padding-bottom:6px}
+input[type=range]{margin:0;height:24px}
+.news{margin-top:auto;background:var(--wash);padding:10px;min-height:148px}
+.news p{margin-top:5px}
+footer{padding:0 5px 14px}
+@media(max-width:940px){.cards,.grid{grid-template-columns:1fr}.base{grid-template-columns:1fr 1fr}main{max-width:600px;margin:10px auto}.news,.start,article>p{min-height:0}}
+</style>
+<main>
+<header><strong>Nothing Much　/　인명부</strong><span>등록 방식 비교　01 — 03</span></header>
+<section>
+<div class="row"><h1>같은 사람, 세 가지 설정법</h1><button id="reset">처음으로</button></div>
+<div class="base">
+<label>이름<input id="person" value="유이" maxlength="28"></label>
+<label>거주 도시<input id="city" value="도쿄" maxlength="28"></label>
+<label>만 나이<input id="age" type="number" min="0" max="150" value="22"></label>
+<label>성별<select id="gender"><option>미설정</option><option selected>여성</option><option>남성</option><option>논바이너리</option><option>기타</option></select></label>
+</div>
+<details open><summary>연애와 끌림　<small>세 안에 공통으로 적용</small></summary>
+<div class="grid">
+<label>연애 관심 대상<select id="interest"><option>미설정</option><option>여성</option><option>남성</option><option>논바이너리</option><option selected>성별 무관</option><option>연애 감정 없음</option></select></label>
+<label>성적 끌림 · 선택 사항<select><option>미설정</option><option>유성애</option><option>무성애</option><option>회색무성애</option><option>데미섹슈얼</option></select></label>
+<label>상대 나이 · 판정 시험용<input id="other" type="number" min="0" max="150" value="17"></label>
+</div>
+<aside id="gate" aria-live="polite"></aside>
+<small>예시 기준은 만 19세입니다. 성적 끌림은 프로필에만 표시하며 연애 여부와 무관합니다. 친구 관계와 일반 댓글은 그대로 이어집니다.</small>
+</details>
+</section>
+<div class="cards"></div>
+<footer>세 안 모두 같은 날, 로빈이 기타 연주를 올린 뒤의 예시입니다. 설정을 움직여 가장 그럴듯한 한 장면을 비교해 보세요. 실제 게임에서는 빈도를 조절하며 결과를 매번 고정하지 않습니다. 새로고침하면 초기화됩니다.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const axes=[
+ ['먼저 다가가기','기다림','먼저 인사'],
+ ['감정 표현','담담하게','솔직하게'],
+ ['계획성','즉흥적','계획적'],
+ ['게시판 방문','안 봄','수시로'],
+ ['새 글 쓰기','안 씀','자주 씀'],
+ ['댓글 달기','안 씀','자주 씀']
+];
+const cards=[
+ ['A　행동 직접 조절','친모아처럼 양끝을 보고 한 칸씩 맞춥니다.','<b>낯을 가려도 댓글은 자주</b><small>여섯 항목을 따로 고릅니다.</small>'],
+ ['B　MBTI로 시작','성격 세 칸을 채웁니다. S/N은 소식 소재에만 쓰입니다.','<label>MBTI · 예시 초깃값<select id="mbti"></select></label>'],
+ ['C　게시판 습관으로 시작','피플게임에서 떠올린 단골의 모습을 고릅니다.','<div>게시판 습관</div><div class="row">'+['눈팅 위주','댓글 단골','일상 기록'].map(t=>'<button>'+t+'</button>').join('')+'</div>']
+];
+const defaults=[[2,4,2,5,1,5],[4,4,2,4,3,3],[3,3,3,5,1,1]];
+const presets=[[5,1,1],[5,2,5],[4,5,2]];
+const panels=cards.map(([title,desc,start],i)=>{
+ const panel=document.createElement('article');
+ panel.innerHTML='<div class="row"><h2>'+title+'</h2>'+(i===0?'<span class="tag">추천</span>':'')+'</div><p>'+desc+'</p><div class="start">'+start+'</div>'+
+ (i===2?[3,4,5,0,1,2]:[0,1,2,3,4,5]).map(k=>{
+ const [name,left,right]=axes[k];
+ return '<label class="scale"><span class="row">'+name+'<output></output></span><input aria-label="'+name+'" type="range" min="1" max="5" data-axis="'+k+'" value="'+defaults[i][k]+'"><span class="ends"><span>'+left+'</span><span>'+right+'</span></span></label>';
+ }).join('')+'<div class="news" aria-live="polite"><b></b><p></p><p></p></div>';
+ document.querySelector('.cards').append(panel);
+ return panel;
+});
+const axis=(i,k)=>panels[i].querySelector('[data-axis="'+k+'"]');
+const types=['E','I'].flatMap(a=>['N','S'].flatMap(b=>['F','T'].flatMap(c=>['P','J'].map(d=>a+b+c+d))));
+types.forEach(t=>$('mbti').add(new Option(t,t)));
+$('mbti').onchange=()=>{
+ const [a,b,c,d]=$('mbti').value;
+ [a==='E'?4:2,c==='F'?4:2,d==='J'?4:2].forEach((v,k)=>axis(1,k).value=v);
+ render();
+};
+panels[2].querySelectorAll('button').forEach((btn,j)=>btn.onclick=()=>{
+ presets[j].forEach((v,k)=>axis(2,k+3).value=v);
+ render();
+});
+function render(){
+ const ages=[$('age'),$('other')];
+ const message=ages.some(el=>!el.value||!el.validity.valid)?'나이 확인 전에는 연애를 보류합니다.':
+ (ages[0].valueAsNumber>=19)!==(ages[1].valueAsNumber>=19)?'성인과 미성년자 사이에는 연애 사건이 생기지 않습니다.':
+ [0,5].includes($('interest').selectedIndex)?'연애 관심 대상이 없어 연애 사건을 열지 않습니다.':
+ '나이 조건 통과 · 실제 연애에는 두 사람의 관심 대상과 호감도 확인이 필요합니다.';
+ $('gate').textContent=message;
+ panels.forEach((panel,i)=>{
+ const values=axes.map((_,k)=>{
+ const el=axis(i,k);
+ el.parentElement.querySelector('output').textContent=el.value+' / 5';
+ return Number(el.value);
+ });
+ const [approach,emotion,plan,visit,post,reply]=values;
+ if(i===2)panel.querySelectorAll('button').forEach((btn,j)=>btn.setAttribute('aria-pressed',String(presets[j].every((v,k)=>v===values[k+3]))));
+ const news=panel.querySelector('.news');
+ news.querySelector('b').textContent=($('person').value.trim()||'이름 미정')+' · '+($('city').value.trim()||'도시 미정')+'　저녁 소식';
+ const [life,board]=news.querySelectorAll('p');
+ life.textContent=(approach>=4?'로빈에게 먼저 합주를 제안했습니다.':approach===3?'로빈과 악보를 나눠 봤습니다.':'로빈에게 보낼 인사말을 썼다가 지웠습니다.')+' '+(plan>=4?'다음 연습 시간을 달력에 적었습니다.':plan===3?'기타를 꺼냈습니다.':'생각난 김에 한 곡 더 쳤습니다.');
+ if(i===1) life.textContent+=$('mbti').value[1]==='N'?' 공연할 때 쓸 팀 이름을 생각했습니다.':' 기타 줄을 바꾼 날짜를 확인했습니다.';
+ board.textContent=visit===1?'오늘은 게시판을 열지 않았습니다.':visit===2?'며칠 전 올라온 연주 글을 이제야 발견했습니다.':
+ post>=3&&post>reply?'새 글 〉'+(emotion>=4?'저도 드디어 한 곡 끝까지 쳤어요!':emotion===3?'오늘 연습한 곡입니다.':'연습 기록 04'):
+ reply>=3?'댓글 〉'+(emotion>=4?'“마지막 부분 너무 좋아서 세 번 들었어요!”':emotion===3?'“한 번 더 들었어요.”':'“잘 들었습니다.”'):
+ '로빈의 연주 글을 두 번 열었습니다. 조회 수는 한 번만 올랐습니다.';
+ });
+}
+document.addEventListener('input',render);
+$('reset').onclick=()=>{document.querySelectorAll('input').forEach(el=>el.value=el.defaultValue);document.querySelectorAll('select').forEach(el=>el.selectedIndex=Math.max(0,Array.from(el.options).findIndex(o=>o.defaultSelected)));render()};
+render();
+</script>
+</html>
