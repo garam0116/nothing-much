@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parseScenes,life,context,prepare,candidates,choose,applyScene} from './daily.mjs'
-const scenes=parseScenes(readFileSync(new URL('../daily-events-001.md',import.meta.url),'utf8'))
+const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
+const original=read('daily-events-001.md'),second=read('daily-events-002.md')
+const scenes=parseScenes(original,second)
+const first=parseScenes(original)
 const ids=Object.keys(scenes).sort()
 const cast=[
  ['하늘','도쿄, 일본','회사원'],['봄','도쿄, 일본','서점 직원'],
@@ -14,8 +17,8 @@ function setup(count){
 function seeded(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
-function run(count){
- const random=seeded(706),people=setup(count),log=[],eligible=new Set(),last=new Map()
+function run(count,seed=706,book=scenes){
+ const random=seeded(seed),people=setup(count),log=[],eligible=new Set(),last=new Map()
  const gaps=[],fresh=[],dupes=[]
  for(let day=0;day<30;day++){
   const before=last.size
@@ -23,7 +26,7 @@ function run(count){
    const minute=day*1440+slot*240+p.id
    const c=context(p,minute,random)
    prepare(p,people,c)
-   const choices=candidates(scenes,p,people,c)
+   const choices=candidates(book,p,people,c)
    for(const e of choices){
     eligible.add(e.number)
     if(count===1)assert.equal(e.other,undefined)
@@ -41,7 +44,7 @@ function run(count){
  }
  assert.equal(dupes.length,0)
  gaps.sort((a,b)=>a-b)
- const missing=ids.filter(id=>!eligible.has(id))
+ const missing=ids.filter(id=>book[id]).filter(id=>!eligible.has(id))
  const skipped=ids.filter(id=>eligible.has(id)&&!last.has(id))
  return {count,total:log.length,kinds:last.size,missing,skipped,fresh,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
@@ -95,15 +98,51 @@ function verify(){
  p.life.paired[q.id]={loan:{returned:true,diagram:true},greeting:{day:0,text:'안녕'},request:{sent:true}}
  q.life.paired[p.id]={loan:{day:0,finished:true},orange:43200,request:{recorded:true}}
  list({rain:true,practice:true,slump:true,friday:true,greeting:'안녕'})
+ // No earlier event by another person may unlock a sequel.
+ for(let n=101;n<=148;n++){
+  const {parent,delay,when}=scenes[n]
+  const [owner,other]=setup(2)
+  const c={hour:when==='밤'?22:9,minute:0,activities:['housework','kitchen']}
+  const entries=()=>candidates(scenes,owner,[owner],c).map(e=>+e.number)
+  if(parent){
+   other.life.last[parent]=0
+   assert(!candidates(scenes,owner,[owner,other],c).some(e=>+e.number===n))
+   owner.life.last[parent]=0
+   c.minute=delay*1440-1
+   assert(!entries().includes(n))
+   assert(!entries().includes(parent))
+   c.minute++
+  }
+  assert(entries().includes(n),String(n))
+  reached.add(String(n))
+  applyScene({number:String(n)},owner,[owner],c)
+  c.minute+=1440
+  assert(!entries().includes(n))
+  if(parent){
+   c.minute+=7*1440
+   assert(!entries().includes(n))
+  }
+ }
  assert.deepEqual(ids.filter(id=>!reached.has(id)),[])
+ assert.throws(()=>parseScenes(original,second.replace('| 117 | 6 |','| 999 | 6 |')))
+ assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
 const runs=[run(1),run(5)]
-console.log('# 생활 소식 1집 · 30일 가속 결과\n')
-console.log('원고 001~100의 조건을 개별적으로 구성해 100건 모두 후보에 들어오는지 확인했습니다. 아래 표는 별도 시뮬레이션에서 실제로 선택된 결과입니다.\n')
+console.log('# 생활 소식 1·2집 · 30일 가속 결과\n')
+console.log('원고 001~148의 조건을 개별적으로 구성해 148건 모두 후보에 들어오는지 확인했습니다. 아래 표는 별도 시뮬레이션에서 실제로 선택된 결과입니다.\n')
 console.log('| 인물 | 총 소식 | 발견한 원고 | 조건 미충족 | 후보 중 미선택 | 반복 간격 중앙값 | 직전 10건 중복 |')
 console.log('|---|---|---|---|---|---|---|')
 for(const r of runs)console.log(`| ${r.count}명 | ${r.total}건 | ${r.kinds}종 | ${r.missing.length}종 | ${r.skipped.length}종 | ${r.median}시간 | ${r.dupes}건 |`)
+console.log('\n## 2집 추가 전후 비교\n')
+console.log('같은 조건에서 시드 706~715를 각각 적용한 10회 평균입니다. 마지막 7일은 24~30일에 처음 등장한 원고 수입니다.\n')
+console.log('| 인물 | 원고 | 30일 첫 발견 | 마지막 7일 첫 발견 | 새 발견이 없던 날 |')
+console.log('|---|---|---|---|---|')
+for(const count of [1,5])for(const book of [first,scenes]){
+ const samples=Array.from({length:10},(_,i)=>run(count,706+i,book))
+ const mean=fn=>(samples.reduce((sum,r)=>sum+fn(r),0)/samples.length).toFixed(1)
+ console.log(`| ${count}명 | ${Object.keys(book).length}종 | ${mean(r=>r.kinds)}종 | ${mean(r=>r.fresh.slice(-7).reduce((a,b)=>a+b))}종 | ${mean(r=>r.fresh.filter(x=>!x).length)}일 |`)
+}
 for(const r of runs){
  console.log('\n## '+r.count+'명\n')
  console.log('- 날짜별 첫 발견 수 · '+r.fresh.join(' → '))
@@ -112,5 +151,5 @@ for(const r of runs){
 }
 console.log('\n## 실험 조건\n')
 console.log('시드 706으로 인물마다 4시간에 한 번씩 하루 6회 원고를 뽑았습니다. 한 명은 도쿄 회사원이며, 다섯 명은 여기에 도쿄 서점 직원과 런던·서울·뉴욕 거주자를 더했습니다. 첫 인물은 사진 취미가 있고 모두 기타 재고와 구매 여력이 있다고 가정했습니다. 인물과 문장이 달라도 원고 번호가 같으면 세계 전체에서 반복으로 셉니다.\n')
-console.log('데모와 같은 원고 판정과 추첨을 사용하며, 예시 장면과 번호 없는 프로필 문장은 제외합니다. 날씨와 보조 행동은 시험용입니다. 과거 기록, 네 계절 사진 등 입력이 없는 조건은 발생하지 않습니다. 표의 수치는 한 번의 실행 결과이며 실제 이용 통계가 아닙니다.\n')
+console.log('데모와 같은 원고 판정과 추첨을 사용하며, 예시 장면과 번호 없는 프로필 문장은 제외합니다. 날씨와 보조 행동은 시험용입니다. 과거 기록, 네 계절 사진 등 입력이 없는 조건은 발생하지 않습니다. 첫 표와 날짜별 내역은 시드 706의 결과이고, 전후 비교는 10회 평균입니다. 실제 이용 통계는 아닙니다.\n')
 console.log('저장소 루트에서 `node demo/simulate.mjs`로 재현할 수 있습니다.')
