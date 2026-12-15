@@ -107,7 +107,7 @@ dialog .photo{max-width:100px}
 <div class="banner"><canvas width="560" height="78" aria-hidden="true"></canvas><h1>Nothing Much</h1></div>
 <nav></nav>
 <div id="page" tabindex="-1"></div>
-<footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
+<footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="day">하루 뒤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
 </div>
 <div class="bottom"><span>새로고침하면 초기화됩니다.</span><span id="fontInfo" role="status"></span></div>
 </main>

@@ -55,6 +55,7 @@ function createWorld(people){
 }
 const dailyScenes=DAILY_SCENES
 cast.forEach((p,i)=>{
+ p.favorite=['음식','문화','자연','생활','여행'][i]
  p.life=life()
  p.job=['제과점 직원','서점 직원',null,'회사원'][i]
 })
@@ -80,7 +81,7 @@ function local(p,t=world.tick){
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
 function row(p,event){
  const t=local(p,event?.at)
- return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time>${event?'<small>'+(world.tick-event.at?world.tick-event.at+'분 전':'방금')+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
+ return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
 }
 const add=()=>link('new','＋ 사람 등록')
 const roster=()=>heading('people','사람들 · '+world.people.length,add())+world.people.map(p=>row(p)).join('')
@@ -95,7 +96,7 @@ function directoryRows(){
  return matches.map(p=>`<div class="item entry">
   ${avatar(p)}
   <div><div class="meta">${author(p.id)}<small>${esc(p.home)}　${local(p)}</small></div>
-  <p>${esc([p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).join(' · ')||p.action)}</p></div>
+  <p>${esc([p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).join(' · ')||p.action)}</p></div>
   ${link('edit/'+p.id,'수정','back')}</div>`).join('')||'<article>일치하는 사람이 없습니다.</article>'
 }
 function directory(){
@@ -132,6 +133,32 @@ function thread(i){
  return heading('board','자유게시판','<small>시각을 눌러 현지 시각 보기</small>')+`<article><h2>${esc(title)}</h2>${byline(id,at)}<p>${esc(body)}</p>${attachment}</article>`+
  heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text,time])=>`<div class="item">${avatar(person(id))}<div>${byline(id,time)}<p>${esc(text)}</p></div></div>`).join('')
 }
+function relationships(p){
+ const groups=new Map()
+ for(const m of p.life.memories){
+  if(!groups.has(m.other))groups.set(m.other,[])
+  groups.get(m.other).push(m)
+ }
+ const cards=[]
+ for(const [id,events] of groups){
+  const pair=p.life.paired[id]
+  const first=events.at(-1)
+  const line=m=>{
+   const i=m.index
+   const [,title,,comments]=world.threads[i]
+   const detail=m.step===3?dailyScenes[m.topic+3].text:['첫 댓글을 읽었습니다.','첫 댓글을 썼습니다.','댓글을 캡처했습니다.'][m.step]
+   return '<p>'+stamp(m.at,p.id)+' '+link('post/'+i,esc(title),'back')+' · '+detail+
+    (m.step===3?'':'<br>“'+esc(comments[0][1])+'”')+'</p>'
+  }
+  const closeness=affinity(pair)
+  const feeling=closeness>=7?'반가운 이름':closeness>=3?'낯익은 이름':'이제 막 알게 된 사람'
+  cards.push('<article>'+author(id)+' · '+feeling+'<br>'+(pair.received&&pair.replies?'서로 댓글을 주고받았습니다.':pair.received?'내 글에 답해 준 사람입니다.':'글을 읽고 먼저 말을 걸었습니다.')+
+   '<p>남긴 첫 댓글 '+(pair.replies||0)+'건 · 읽은 첫 댓글 '+(pair.received||0)+'건</p>'+
+   '<small>첫 교류</small>'+line(first)+(events.length>1?'<small>최근 기억</small>'+line(events[0]):'')+
+   (events.length>2?'<details><summary>그 사이의 기억 '+(events.length-2)+'건</summary>'+events.slice(1,-1).map(line).join('')+'</details>':'')+'</article>')
+ }
+ return heading('people','인간관계 · '+cards.length)+(cards.length?'<p>개인 기억 · 비공개</p>'+cards.join(''):'<article>아직 생활 게시글로 만난 사람이 없습니다.</article>')
+}
 function profileView(p){
  let memory='',record=''
  if(isDemo()&&p.id===2){
@@ -144,9 +171,9 @@ function profileView(p){
  const written=visiblePosts().filter(i=>world.threads[i][0]===p.id)
   .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4],p.id)+'</p>').join('')
  return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
- '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
+ '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
- heading('history','연대기')+'<article>'+(record||'7월 6일　인명부에 이름을 올렸습니다.')+'</article>'+
+ relationships(p)+heading('history','연대기')+'<article>'+(record||stamp(p.joined??0,p.id)+' 인명부에 이름을 올렸습니다.')+'</article>'+
  heading('board','작성한 글')+'<article>'+(written||'아직 쓴 글이 없습니다.')+'</article>'+
  heading('home','생활 이력')+historyRows(world.log.filter(e=>e.id===p.id).slice(0,8))
 }
@@ -165,16 +192,27 @@ function screen(){
    return columns(heading('history','최근 소식',add())+world.log.slice(0,12).map(newsRow).join(''),board()+recent())
  }
 }
+function calendar(){
+ const date=new Date(epoch+world.tick*60000+9*3600000)
+ const month=date.getUTCMonth()+1,day=date.getUTCDate()
+ return {key:month+'-'+day,label:month+'월 '+day+'일'}
+}
+function elapsed(minutes){
+ if(!minutes)return '방금'
+ if(minutes<60)return minutes+'분 전'
+ if(minutes<1440)return Math.floor(minutes/60)+'시간 전'
+ return Math.floor(minutes/1440)+'일 전'
+}
 function renderPage(){
- $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>7월 6일 월요일</small>'
+ $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>'+calendar().label+'</small>'
  page.innerHTML=(stack.length?link('back','‹ 돌아가기','back')+'<br><br>':'')+screen()
  $('#world').textContent=isDemo()?'첫 방문 체험':'예시 세계로'
  clock()
 }
 function clock(){
- $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · 7월 6일'
+ $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · '+calendar().label
  $('#pause').textContent=paused?'이어 보기':'잠시 멈춤'
- $('#advance').disabled=$('#pause').disabled=!world.people.length
+ $('#day').disabled=$('#advance').disabled=$('#pause').disabled=!world.people.length
 }
 function go(to,reset=false){
  let y=0
@@ -217,13 +255,36 @@ function advance(){
  person(id).action=text
  recordAction(person(id))
 }
+$('#day').onclick=()=>{
+ if(dialog.open||!world.people.length)return
+ for(let slot=0;slot<6;slot++){
+  world.tick+=240
+  for(const p of world.people){
+   p.action=nextAction(p)
+   recordAction(p)
+  }
+ }
+ go('home',true)
+}
 function publish(p,entry){
-  const n=+entry.number,scene=dailyScenes[entry.number]
+  const n=+entry.number
+  if(n>=369){
+   const {when,text,body}=dailyScenes[n]
+   if(when==='글'){
+    const title=text.match(/‘(.+)’/)[1]
+    p.life.notes[n].index=world.threads.push([p.id,title,body,[],world.tick])-1
+   }else if(when==='댓글'){
+    const i=person(entry.other).life.notes[n-1].index
+    world.threads[i][3].push([p.id,body,world.tick])
+   }
+   return
+  }
+  const scene=dailyScenes[entry.number]
   if(n>=209&&n<=228){
    const media=scene.media==='-'?null:scene.media
    p.life.posts[n].index=world.threads.push([p.id,scene.title,scene.body,[],world.tick,media])-1
   }
-  if(n>=229){
+  if(n>=229&&n<=248){
    const target=person(entry.other).life.posts[scene.parent].index
    world.threads[target][3].push([p.id,scene.quote,world.tick])
   }
@@ -247,7 +308,7 @@ function nextAction(p){
  const c=context(p,world.tick)
  prepare(p,world.people,c)
  const choices=candidates(dailyScenes,p,world.people,c)
- const personal=evening({...p,today:'7-6'},post)
+ const personal=evening({...p,today:calendar().key},post)
   .filter(e=>!/^\d+$/.test(e.id)&&!['post','browse'].includes(e.id))
   .map(e=>({weight:e.weight,text:e.text.slice(p.name.length).replace(/^(이|가| · )?\s*/,'')}))
  const entry=choose(choices.concat(personal),world.log)
@@ -281,12 +342,12 @@ form.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.o
 form.onsubmit=e=>{
  e.preventDefault()
  const p={...Object.fromEntries(new FormData(form)),...profile(),photo}
- p.today='7-6'
+ p.today=calendar().key
  if(editing){
   if(editing.photo!==photo){editing.life.photoChanged=true;URL.revokeObjectURL(editing.photo)}
   Object.assign(editing,p)
  }else{
-  editing={...p,id:world.people.length,life:life()}
+  editing={...p,joined:world.tick,id:world.people.length,life:life()}
   editing.action=nextAction(editing)
   world.people.push(editing)
   recordAction(editing)

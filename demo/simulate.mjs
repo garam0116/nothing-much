@@ -18,10 +18,11 @@ function setup(count){
 function seeded(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
-function run(count,seed=706,book=scenes){
+function run(count,seed=706,book=scenes,days=30){
  const random=seeded(seed),people=setup(count),log=[],eligible=new Set(),last=new Map()
+ if(book[369])people.forEach((p,i)=>p.favorite=['생활','음식','문화','여행','자연'][i])
  const gaps=[],fresh=[],dupes=[]
- for(let day=0;day<30;day++){
+ for(let day=0;day<days;day++){
   const before=last.size
   for(let slot=0;slot<6;slot++)for(const p of people){
    const minute=day*1440+slot*240+p.id
@@ -47,7 +48,12 @@ function run(count,seed=706,book=scenes){
  gaps.sort((a,b)=>a-b)
  const missing=ids.filter(id=>book[id]).filter(id=>!eligible.has(id))
  const skipped=ids.filter(id=>eligible.has(id)&&!last.has(id))
- return {count,total:log.length,kinds:last.size,missing,skipped,fresh,
+ const notes=people.flatMap(p=>Object.values(p.life.notes))
+ const edges=new Set(people.flatMap(p=>p.life.memories.filter(m=>m.topic>=369).map(m=>[p.id,m.other].sort().join('-'))))
+ const replies=notes.filter(n=>n.first!=null).length
+ assert.equal(people.flatMap(p=>p.life.memories).filter(m=>m.step===1&&m.topic>=369).length,replies)
+ return {edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
+  recalls:notes.filter(n=>n.recalled!=null).length,count,total:log.length,kinds:last.size,missing,skipped,fresh,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
 }
 // Construct prerequisites independently of the random run, including rare inputs.
@@ -174,6 +180,25 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--90')){
+ const full=parseScenes(original,second,third,read('daily-events-004.md'))
+ verifyFourth(full)
+ console.log('# 90일 가속 실험 · 생활 소식 4집 전후\n')
+ console.log('시드 706~715로 각 조건을 실행한 10회 평균입니다. 한 사람당 하루 6건을 추첨했습니다. 발견은 세계 전체에서 처음 나온 원고 번호로 셉니다. 직전 10건과 번호가 겹친 경우는 모든 실행에서 0건입니다.\n')
+ console.log('| 인물 | 원고 | 총 소식 | 1~30일 첫 발견 | 31~60일 | 61~90일 | 마지막 7일 | 새 발견 없는 날 |\n|---|---|---|---|---|---|---|---|')
+ const rows=[]
+ for(const count of [1,2,5])for(const book of [scenes,full]){
+  const samples=Array.from({length:10},(_,i)=>run(count,706+i,book,90))
+  const mean=f=>(samples.reduce((a,r)=>a+f(r),0)/10).toFixed(1)
+  const period=(a,b)=>mean(r=>r.fresh.slice(a,b).reduce((a,b)=>a+b,0))
+  console.log('| '+[count,Object.keys(book).length,count*540,period(0,30),period(30,60),period(60,90),period(83,90),mean(r=>r.fresh.filter(x=>!x).length)].join(' | ')+' |')
+  if(book===full)rows.push('| '+[count,...['posts','replies','saves','recalls','edges'].map(k=>mean(r=>r[k]))].join(' | ')+' |')
+ }
+ console.log('\n## 4집 게시판 사건\n\n| 인물 | 글 | 첫 댓글 | 캡처 | 회상 | 교류한 인물 쌍 |\n|---|---|---|---|---|---|')
+ console.log(rows.join('\n'))
+ console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
+ process.exit(0)
+}
 const runs=[run(1),run(5)]
 console.log('# 생활 소식 1~3집 · 30일 가속 결과\n')
 console.log('원고 001~248의 조건을 개별적으로 구성해 248건 모두 후보에 들어오는지 확인했습니다. 아래 표는 별도 시뮬레이션에서 실제로 선택된 결과입니다.\n')
@@ -199,3 +224,55 @@ console.log('\n## 실험 조건\n')
 console.log('시드 706으로 인물마다 4시간에 한 번씩 하루 6회 원고를 뽑았습니다. 한 명은 도쿄 회사원이며, 다섯 명은 여기에 도쿄 서점 직원과 런던·서울·뉴욕 거주자를 더했습니다. 첫 인물은 사진 취미가 있고 모두 기타 재고와 구매 여력이 있다고 가정했습니다. 인물과 문장이 달라도 원고 번호가 같으면 세계 전체에서 반복으로 셉니다.\n')
 console.log('데모와 같은 원고 판정과 추첨을 사용하며, 예시 장면과 번호 없는 프로필 문장은 제외합니다. 날씨와 보조 행동은 시험용입니다. 과거 기록, 네 계절 사진 등 입력이 없는 조건은 발생하지 않습니다. 첫 표와 날짜별 내역은 시드 706의 결과이고, 전후 비교는 10회 평균입니다. 실제 이용 통계는 아닙니다.\n')
 console.log('저장소 루트에서 `node demo/simulate.mjs`로 재현할 수 있습니다.')
+
+function verifyFourth(book){
+ for(let n=249;n<=367;n+=2){
+  const [a,b]=setup(2), c={minute:0,hour:book[n].when==='밤'?22:9,activities:['housework','kitchen']}
+  const has=(p,id)=>candidates(book,p,[a,b],c).some(e=>+e.number===id)
+  assert(has(a,n))
+  applyScene({number:n},a,[a,b],c)
+  c.minute=book[n+1].delay*1440-1
+  assert(!has(a,n+1))
+  c.minute++
+  assert(has(a,n+1)&&!has(b,n+1))
+  applyScene({number:n+1},a,[a,b],c)
+  c.minute+=14400
+  assert(!has(a,n+1))
+ }
+ for(let n=369;n<=445;n+=4){
+  const people=setup(3),[a,b,d]=people,c={minute:0,hour:10,read:true,random:()=>0}
+  const find=(p,id,q)=>candidates(book,p,people,c).find(e=>+e.number===id&&e.other===q?.id)
+  const fire=(p,id,q)=>applyScene(find(p,id,q),p,people,c)
+  fire(a,n)
+  assert(!find(a,n+1,a))
+  b.reply=1
+  assert(!find(b,n+1,a))
+  b.reply=3
+  fire(d,n)
+  assert(!find(b,n+1,a))
+  prepare(b,people,c)
+  fire(b,n+1,a)
+  assert(!find(d,n+1,a)&&find(b,n+1,d))
+  assert(!find(a,n+2,b))
+  a.visit=1
+  prepare(a,people,c)
+  assert.equal(a.life.memories.length,0)
+  a.visit=3
+  prepare(a,people,c)
+  fire(a,n+2,b)
+  assert(!find(d,n+2,b)&&!find(a,n+2,b))
+  c.minute=book[n+3].delay*1440-1
+  assert(!find(a,n+3,b))
+  c.minute++
+  fire(a,n+3,b)
+  assert(!find(a,n+3,b))
+  fire(b,n+1,d)
+  c.random=()=>.99
+  prepare(d,people,c)
+  assert(!find(d,n+2,b))
+  c.random=()=>0
+  prepare(d,people,c)
+  assert(!find(d,n+2,b))
+  assert.deepEqual(people.map(p=>p.life.memories.map(m=>m.step)),[[3,2,0],[1,1],[0]])
+ }
+}
