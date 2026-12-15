@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source){
+export function parseScenes(source,volumeTwo){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -12,6 +12,21 @@ export function parseScenes(source){
  }
  for(let n=1;n<=100;n++)if(!scenes[sceneId(n)])throw Error('원고 누락 '+n)
  if(Object.keys(scenes).length!==100)throw Error('원고 수 확인')
+ if(volumeTwo!==undefined){
+  const texts=new Set(Object.values(scenes))
+  let next=101
+  for(const line of volumeTwo.split('\n')){
+   const [,id,when,text,parent,delay]=line.split('|').map(s=>s.trim())
+   if(!/^\d+$/.test(id))continue
+   if(id!==sceneId(next++)||!['아침','외출','집','부엌','밤'].includes(when)
+    ||!text||texts.has(text)||!text.endsWith('.')
+    ||(parent==='-'?delay!=='-':!scenes[parent]||!/^\d+$/.test(delay)||+delay<1))
+    throw Error('2집 원고 확인 '+id)
+   texts.add(text)
+   scenes[id]={when,text,parent:parent==='-'?null:+parent,delay:+delay||0}
+  }
+  if(next!==149)throw Error('2집 번호 확인')
+ }
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -48,7 +63,7 @@ export function candidates(scenes,p,people,c){
  function add(n,allowed,weight=1,q){
   if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
   const number=sceneId(n)
-  const text=withPartner(n,scenes[number],q?.name)
+  const text=n>100?scenes[number].text:withPartner(n,scenes[number],q?.name)
   options.push({number,text,other:q?.id,weight:weight*(had(n)?1:2)})
  }
  for(const n of [1,2,3,4,5,9])add(n,morning)
@@ -102,6 +117,23 @@ export function candidates(scenes,p,people,c){
   add(98,pair.request?.sent&&morning&&c.rain,1,q)
   add(99,pair.loan?.returned&&pair.loan.diagram&&!pair.loan.found,1,q)
   add(100,pair.greeting&&day-pair.greeting.day>=7&&pair.greeting.text===c.greeting,1,q)
+ }
+ if(scenes['101']){
+  const active={아침:morning,외출:out,집:c.activities?.includes('housework'),부엌:c.activities?.includes('kitchen'),밤:night}
+  // Keep each setup until its owner sees the follow-up. A new cycle needs a fresh setup.
+  const pending=new Set()
+  for(let n=101;n<=148;n++){
+   const {when,parent,delay}=scenes[sceneId(n)]
+   if(parent){
+    if(!had(parent)||had(n)&&s.last[n]>=s.last[parent])continue
+    pending.add(parent)
+    if(age(parent)<delay)continue
+   }
+   const preference=when==='아침'?p.plan:when==='밤'?p.emotion:when==='외출'?p.approach:null
+   const weight=parent?2:1+((preference??3)-3)*.15
+   add(n,active[when]&&(!had(n)||age(n)>=7),weight)
+  }
+  return options.filter(e=>!pending.has(+e.number))
  }
  return options
 }
