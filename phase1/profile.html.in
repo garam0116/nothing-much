@@ -1,151 +1,339 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nothing Much · 비 오는 저녁</title>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>새 사람 등록 · Nothing Much</title>
+<!-- FONT_LICENSE -->
 <style>
+@font-face{font-family:Galmuri;src:url(data:font/woff2;base64,FONT_DATA)}
 *{box-sizing:border-box}
-body{margin:auto;padding:30px 24px 60px;max-width:1170px;background:#f6f4ed;color:#223f36;font:15px/1.65 "Noto Sans CJK KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
-header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header{border-bottom:1px solid #bec9bc;padding-bottom:13px}
-i{font:bold italic 26px Georgia}h1,h2,p{margin:0}h1{margin-top:21px;letter-spacing:-1.5px;font-size:30px}h2{font-size:20px;letter-spacing:-.7px}
-small,.note{font-size:13px;color:#52665f}nav,main,.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-nav{margin:21px 0 18px}button,input{font:inherit;color:inherit}
-button{border:1px solid #cdd7ce;border-radius:13px;background:#fffefb;padding:16px 19px;text-align:left;cursor:pointer}
-button b,button span,button small{display:block}
-button b{font-size:16px}button span{margin:5px 0 10px;font-size:14px}
-button[aria-pressed=true]{color:white;background:#214d41;border-color:#214d41}
-button[aria-pressed=true] small{color:#d6e9cb}
-button:hover{box-shadow:0 0 0 2px #86a593}
-main{grid-template-columns:1fr 1.08fr;align-items:start;gap:18px}
-section,aside{padding:23px;border:1px solid #d9ded4;border-radius:16px;background:#fffefa}
-.grid{grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
-label,legend{font-size:14px;font-weight:600}
-input[type=text]{display:block;margin-top:4px;border:1px solid #d7ded4;border-radius:7px;padding:8px 11px;width:100%;background:#fcfcf7;font-weight:400;font-size:16px}
-input[type=checkbox]{margin:0 6px 0 0;accent-color:#245948;width:16px;height:16px;vertical-align:-3px}
-fieldset{border:none;margin:12px 0;padding:0}legend{padding:0}
-.traits{display:flex;gap:6px 16px;flex-wrap:wrap;margin:6px 0}
-.traits label{font-weight:400;cursor:pointer}
-details{border-top:1px solid #dbe2d9;padding:10px 0}summary{font-weight:600;cursor:pointer}
-aside{position:sticky;top:10px}
-.entry{padding:12px 0;border-bottom:1px dotted #c6cfc6}
-.entry p{margin:4px 0;line-height:1.65}
-.entry b{color:#94512f;font-variant-numeric:tabular-nums}
-.track{height:5px;background:#efede4;border-radius:6px;overflow:hidden;margin-top:8px}
-.track div{background:#bd7548;height:100%}
-.note{margin-top:14px}
-@media(max-width:820px){body{padding:15px 12px}nav,main{grid-template-columns:1fr;gap:8px}button{padding:10px 14px}button span{margin:1px 0}aside,section{padding:16px}h1{font-size:24px}.grid{gap:8px}aside{position:static}}
+body{--ink:#224342;--accent:#126558;--tint:#e5f3ea;--line:#b3cbc2;--paper:#fffffb;
+ margin:0;color:var(--ink);background:radial-gradient(#0001 .8px,transparent 1px) 0 0/6px 6px,#edf2ed;
+ font:15px/1.7 Galmuri,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit;accent-color:var(--accent)}
+button,select,summary,label:has([type=checkbox],[type=radio]){cursor:pointer}
+button,select,input[type=text],input[type=number],textarea{background:var(--paper);border:1px solid var(--line);border-radius:2px;min-width:0;padding:5px 10px}
+button:hover,summary:hover,label:has(input:checked){color:var(--accent);background:var(--tint)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary,header{background:var(--accent);color:white;border-color:var(--accent)}
+.primary:hover{filter:brightness(1.13)}
+main{width:min(960px,96%);margin:28px auto}
+.flex,header,footer,.identity,.row,.options{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:10px 18px}
+header b{font-size:18px;letter-spacing:1px}
+header svg{vertical-align:-3px;margin-right:8px}
+main>section{background:var(--paper);border:1px solid var(--accent);box-shadow:3px 3px var(--line)}
+h1,h2,p{margin:0}
+h1,h2,summary{font-size:16px}
+small,.sub,.link{font-size:13px}
+.sub,small{color:color-mix(in srgb,var(--ink) 78%,white)}
+.link{padding:5px 0;color:var(--accent);border:0;text-decoration:underline;text-underline-offset:4px;background:none}
+.layout{display:grid;grid-template-columns:56% 1fr}
+form,aside{padding:22px;min-width:0}
+aside{border-left:1px solid var(--line);background:linear-gradient(var(--tint),transparent 230px)}
+.identity{margin:16px 0;gap:18px}
+.photo{text-align:center}
+.face{display:grid;place-items:center;background:var(--tint);border:1px solid var(--line);width:76px;height:76px;font-size:30px;color:var(--accent)}
+.face{grid-template:100% / 100%}.face img{width:100%;height:100%;min-height:0;object-fit:cover}
+.names{flex:1;min-width:130px}
+.names label,.row{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center}
+.names label+label{margin-top:8px}
+summary{padding:10px 0;color:var(--accent)}
+details{border-top:1px solid var(--line)}
+.row{padding:5px 0;border-top:1px dotted var(--line)}
+.options{gap:2px 8px}
+.options label{display:flex;align-items:center;gap:5px;padding:6px 4px}
+input:is([type=checkbox],[type=radio]){width:16px;height:16px;margin:0}
+select{padding:4px}
+textarea{display:block;width:100%;resize:vertical}
+footer{padding:14px 0 0;border-top:1px solid var(--line)}
+#sample{margin:16px 0;border-block:1px solid var(--line);padding:14px 0}
+#sample .face{width:48px;height:48px;font-size:22px;background:var(--paper)}
+#sample p{font-size:17px;line-height:1.85;margin:14px 0}
+#sample .flex{flex-wrap:nowrap}
+#feed p{border-top:1px dotted var(--line);padding:10px 0}
+#feed small{display:block;color:var(--accent)}
+#status{margin:14px 0;color:var(--accent)}
+#note{text-align:center;margin:16px auto}
+#jump{display:none}
+body.done .layout{display:block}
+.done form,.done .experiment,[hidden]{display:none!important}
+.done main{max-width:650px}
+.done aside{border:none}
+@media(max-width:760px){
+ main{margin:10px auto;width:96%}
+ header,form,aside{padding:12px}
+ header b{font-size:15px}
+ header{font-size:13px}
+ .layout{display:flex;flex-direction:column}
+ body aside{border:0;border-top:1px solid var(--line)}
+ .identity{gap:10px}
+ .names label,.row{grid-template-columns:56px minmax(0,1fr);gap:5px}
+ .options{gap:2px 4px}
+ footer{gap:5px}
+ #jump{display:inline-block}
+}
 </style>
-<header><i>Nothing Much</i><small>인물 수첩　/　프로필 세 가지</small></header>
-<h1>같은 빗소리에도, 다른 저녁</h1>
-<p>민수의 프로필을 세 가지로 써 봤습니다. 한 장을 골라 내용을 바꾸면 소식도 달라집니다.</p>
-<nav aria-label="프로필 시안"></nav>
+<body>
 <main>
 <section>
-<div class="row"><h2>프로필</h2><small>이름과 거주지만 필수</small></div>
-<div class="grid" id="basic"></div>
-<fieldset><legend>성격　<small>여러 개 선택 가능</small></legend><div class="traits"></div></fieldset>
-<div id="more"></div>
-<p class="note">비워 둔 내용은 추측하지 않습니다. 입력한 내용은 이 페이지를 닫으면 사라집니다.</p>
-</section>
+<header><b><svg width="20" height="18" viewBox="0 0 10 9" fill="white"><path d="M0 0H10V9H0Z"/><path fill="var(--accent)" d="M1 1H4V4H1ZM6 1H9V4H6ZM1 5H4V8H1ZM6 5H9V8H6Z"/></svg>Nothing Much</b><span id="path">사람들  /  새 사람 등록</span></header>
+<div class="layout">
+<form>
+<h1>어떤 사람인가요?</h1>
+<p class="sub">이름과 사는 도시만 적어도 됩니다.</p>
+<div class="identity">
+<div class="photo">
+<div class="face"></div>
+<input hidden type="file" accept="image/*" id="file">
+<button type="button" class="link" id="pick">사진 붙이기</button>
+<button type="button" class="link" hidden id="remove">삭제</button>
+</div>
+<div class="names">
+<label>이름<input type="text" name="name" required maxlength="48" placeholder="민수"></label>
+<label>도시<input type="text" name="home" required maxlength="48" placeholder="서울"></label>
+</div>
+</div>
+<details id="traits" open><summary>평소 모습 <small>여러 개 선택</small></summary></details>
+<details id="life"><summary>일과 입맛, 말투</summary></details>
+<details id="bio"><summary>생일과 나이</summary>
+<div class="row">생일<div class="options"><select name="month" aria-label="생월"></select><select name="day" aria-label="생일 날짜"></select></div></div>
+<label class="row">나이<input name="age" type="number" min="0" step="1" placeholder="만 나이"></label>
+<div class="options"><label><input type="checkbox" name="aging">생일마다 나이 먹기</label></div>
+<small>생일 소식은 예시 날짜인 4월 3일에 확인할 수 있습니다. 나이 변화는 기록만 합니다.</small>
+</details>
+<details><summary>더 적어 두기 <small>소식에 반영되지 않아요</small></summary>
+<div id="records"></div>
+</details>
+<footer><button class="link" type="button" id="clearForm">입력 비우기</button><button class="link" type="button" id="jump">소식 보기</button><button class="primary">등록하기</button></footer>
+</form>
 <aside>
-<div class="row"><h2>오늘의 소식 후보</h2><small id="date"></small></div>
-<p class="note">집에 책장이 있고, 잠들기 전 게시판에서 연주를 두 번 들었습니다. 이 글에는 아직 댓글이 없습니다.</p>
-<div id="feed" aria-live="polite"></div>
-<p class="note" id="excluded"></p>
-<details><summary>비중을 읽는 법</summary>
-<p class="note">지금 후보에서 소식 한 건을 뽑을 때의 비율입니다. 실제 하루 발생 횟수와는 다릅니다. 같은 소식의 반복 제한과 시간 변화는 이 비교에서 꺼 두었습니다. 두 가지 새 원고와 수치는 검토용입니다.</p></details>
+<h2 id="heading">이런 저녁을 보낼지도 몰라요</h2>
+<div id="sample">
+<div class="flex"><div class="face"></div><div><b id="person"></b><br><small id="date"></small></div></div>
+<p aria-live="polite" id="story"></p>
+<button class="link" id="next">다른 소식 읽기 →</button>
+</div>
+<div class="experiment">
+<label class="flex">프로필<select id="preset"><option>예시 1 · 기본</option><option>예시 2 · 서점에서 일함</option><option>예시 3 · 먼저 말을 검</option><option>내 초안</option></select></label>
+<p id="status" role="status"></p>
+<details><summary>소식이 달라지는 이유</summary>
+<p class="sub">비가 오는 4월 3일, 다른 사람의 연주를 두 번 들었다고 가정합니다. 비율은 이때 소식 한 건을 뽑을 경우의 예시입니다.</p>
+<div id="feed"></div>
+</details>
+</div>
+<button id="edit" hidden>프로필 고치기</button>
 </aside>
+</div>
+</section>
+<p id="note" class="sub">사진과 입력 내용은 이 창을 닫거나 새로고침하면 사라집니다.</p>
 </main>
 <script>
 /* RULES */
-const common={name:'민수',home:'서울',birthday:'04-17'}
-const profiles=[
- {...common},
- {...common,orderly:true,hobbies:'독서',job:'서점 직원',dislikes:'빵'},
- {...common,initiates:true,style:'반말'}
-]
-const titles=['01　기본 정보만','02　책을 정리하는 저녁','03　먼저 말을 거는 저녁']
-const groups=[
- ['직업과 배움','education 학력','job 직업','assets 초기 자산'],
- ['취미와 재능','hobbies 취미','skills 특기','talent 재능'],
- ['가치관과 말투','values 가치관','style 말투'],
- ['음식과 생활 습관','likes 좋아하는_음식','dislikes 싫어하는_음식','smoking 흡연','drinking 음주','sleep 수면_습관'],
- ['나이와 신체','age 나이','height 키(cm)','mass 체중(kg)','blood 혈액형'],
- ['자란 곳과 언어','country 국적','origin 출생지','languages 사용_언어'],
- ['성별과 연애','gender 성별','orientation 연애_지향','ideal 이상형'],
- ['가족과 주변 사람','family 가족관계','links 기존_인간관계'],
- ['지난 일과 앞으로의 꿈','past 과거사','secret 비밀','goals 장래희망']
-]
-const hints={birthday:'04-03',job:'서점 직원',hobbies:'독서, 기타, 작곡',style:'존댓말, 반말, 짧게',likes:'빵',dislikes:'빵',values:'절약'}
 const $=q=>document.querySelector(q)
-const el=(tag,parent,text='')=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
-let current=0
-function field(parent,desc,check=false){
- const [key,title]=desc.split(' ')
- const label=el('label',parent,title.replaceAll('_',' '))
- const input=el('input',label)
- input.type=check?'checkbox':'text'
- if(check)label.prepend(input)
- input.name=key
- input.required=['home','name'].includes(key)
- input.placeholder=hints[key]||''
- input.oninput=()=>{profiles[current][key]=check?input.checked:input.value;render()}
+const form=$('form'), fields=form.elements
+const el=(tag,parent,text='')=>{
+ const node=document.createElement(tag)
+ node.textContent=text
+ parent.append(node)
+ return node
 }
-for(const key of ['name 이름','home 거주지','birthday 생일(월-일)'])field($('#basic'),key)
-for(const key of ['orderly 정리정돈을_좋아함','initiates 먼저_말을_검','hesitates 낯을_가림'])field($('.traits'),key,true)
-for(const [title,...fields] of groups){
- const d=el('details',$('#more'))
- el('summary',d,title).dataset.title=title
- const grid=el('div',d);grid.className='grid'
- for(const f of fields)field(grid,f)
- if(title==='나이와 신체')field(d,'aging 생일마다_나이_먹기',true)
-}
-el('p',$('#more'),'이 저녁에 반영되는 상세 항목은 직업(서점 직원), 취미(독서, 기타, 작곡), 말투(반말, 존댓말, 짧게), 음식(빵)입니다. 여러 취미와 음식은 쉼표로 구분해 주세요. 나머지는 다른 장면을 위한 기록입니다.').className='note'
-const tabs=titles.map((title,i)=>{
- const btn=el('button',$('nav'))
- el('b',btn,title);el('span',btn);el('small',btn)
- btn.onclick=()=>load(i)
- return btn
-})
-function load(i){
- current=i
- for(const input of document.querySelectorAll('input')){
-  const v=profiles[i][input.name]
-  if(input.type==='checkbox')input.checked=!!v
-  else input.value=v||''
+function group(parent,title,key,values,multi=false){
+ const row=el('div',$(parent))
+ row.className='row'
+ row.setAttribute('role','group')
+ row.setAttribute('aria-label',title)
+ el('span',row,title)
+ const options=el('div',row)
+ options.className='options'
+ for(const [i,value] of values.entries()){
+  const label=el('label',options)
+  const input=el('input',label)
+  input.type=multi?'checkbox':'radio'
+  input.name=key
+  input.value=multi||i?value:''
+  input.defaultChecked=!multi&&!i
+  label.append(value)
  }
- for(const d of document.querySelectorAll('#more details'))d.open=false
- render()
+}
+group('#traits','성격','traits',['정리정돈을 좋아함','먼저 말을 검','낯을 가림'],true)
+group('#traits','취미','hobbies',['독서','기타','작곡','요리'],true)
+group('#life','직업','job',['미정','서점 직원','제과점 직원','회사원'])
+group('#life','빵','bread',['미정','좋아함','싫어함'])
+group('#life','말투','style',['존댓말','반말','짧게'])
+for(const title of ['학력·다른 직업·자산','특기·재능·가치관','다른 음식·생활 습관','키·체중·혈액형','국적·출생지·언어','성별·연애 지향·이상형','가족·주변 사람','지난 일·비밀·꿈']){
+ const label=el('label',$('#records'),title)
+ const memo=el('textarea',label)
+ memo.name=title
+ memo.rows=2
+}
+const month=fields.month, day=fields.day
+function dates(select,count,unit){
+ const value=select.value
+ select.replaceChildren(new Option(unit,''))
+ for(let i=1;i<=count;i++)select.add(new Option(i+unit,i))
+ if(+value<=count)select.value=value
+}
+dates(month,12,'월')
+function days(){
+ dates(day,month.value?new Date(2000,+month.value,0).getDate():0,'일')
+ day.disabled=!month.value
+ day.required=!!month.value
 }
 const post={pair:true,visible:true,listened:true,first:false}
-const pct=x=>Number((x*100).toFixed(1))+'%'
-function render(){
- const p=profiles[current]
- for(const summary of document.querySelectorAll('#more summary')){
-  const values=Array.from(summary.parentElement.querySelectorAll('input')).filter(n=>p[n.name])
-  summary.textContent=summary.dataset.title
-  if(values.length)el('small',summary,'　'+values.map(n=>['secret','past','orientation','family','links'].includes(n.name)?'작성함':n.type==='checkbox'?'나이 변화':p[n.name]).join(' · '))
+const common={name:'민수',home:'서울',month:'4',day:'17'}
+const presets=[
+ {...common},
+ {...common,traits:['정리정돈을 좋아함'],hobbies:['독서'],job:'서점 직원',bread:'싫어함'},
+ {...common,traits:['먼저 말을 검'],style:'반말'},
+ {}
+]
+let photo='',selected='',entries=[]
+const preset=$('#preset')
+let active=-1
+function load(index,clear=false){
+ if(clear){
+  if(photo)URL.revokeObjectURL(photo)
+  presets[index]={}
+ }else if(active>=0){
+  const data=new FormData(form)
+  presets[active]={...Object.fromEntries(data),traits:data.getAll('traits'),hobbies:data.getAll('hobbies'),photo,selected}
  }
- tabs.forEach((btn,i)=>{
-  const q=profiles[i], list=evening(q,post), top=list[0]
-  btn.setAttribute('aria-pressed',String(i===current))
-  btn.querySelector('span').textContent=[q.orderly&&'정리정돈',q.initiates&&'먼저 인사',q.hesitates&&'낯가림',q.job,q.hobbies,q.style].filter(Boolean).join(' · ')||'이름, 거주지, 생일'
-  btn.querySelector('small').textContent=top?'책장 정리 '+pct(list.find(x=>x.id==='023').share)+'　·　첫 댓글 '+pct(list.find(x=>x.id==='072').share):'기본 정보를 적어 주세요'
- })
- $('#date').textContent=p.home+'　4월 3일　비'
+ active=index
+ photo=''
+
+ form.reset()
+ fields.name.setCustomValidity("")
+ fields.home.setCustomValidity("")
+ const values=presets[index]
+ month.value=values.month||''
+ days()
+ for(const field of form.elements){
+  const value=values[field.name]
+  if(!field.name||!value)continue
+  if(field.type==='checkbox')field.checked=value.includes(field.value)
+  else if(field.type==='radio')field.checked=value===field.value
+  else field.value=value
+ }
+ preset.value=preset.options[index].value
+ selected=values.selected??(index===2?'072':'')
+ $('#life').open=index===1||index===2
+ $('#bio').open=false
+ setPhoto(values.photo||'')
+ render()
+}
+function profile(){
+ const data=new FormData(form), traits=data.getAll('traits')
+ return {
+  name:fields.name.value.trim(),home:fields.home.value.trim(),
+  birthday:day.value?month.value+'-'+day.value:'',
+  orderly:traits.includes('정리정돈을 좋아함'),initiates:traits.includes('먼저 말을 검'),hesitates:traits.includes('낯을 가림'),
+  hobbies:data.getAll('hobbies'),job:data.get('job'),style:data.get('style'),
+  likes:data.get('bread')==='좋아함'?['빵']:[],dislikes:data.get('bread')==='싫어함'?['빵']:[]
+ }
+}
+function faces(){
+ for(const face of document.querySelectorAll('.face')){
+  face.textContent=Array.from(fields.name.value.trim())[0]||'?'
+  if(photo){
+   const img=new Image()
+   img.alt='프로필 사진'
+   img.src=photo
+   face.replaceChildren(img)
+  }
+ }
+}
+function setPhoto(url){
+ if(photo)URL.revokeObjectURL(photo)
+ photo=url
+ $('#pick').textContent=url?'교체':'사진 붙이기'
+ $('#remove').hidden=!url
+ faces()
+}
+const file=$('#file')
+$('#pick').onclick=()=>file.click()
+$('#remove').onclick=()=>{file.value='';setPhoto('')}
+file.onchange=async()=>{
+ const blob=file.files[0]
+ if(!blob)return
+ const url=URL.createObjectURL(blob), test=new Image()
+ test.src=url
+ try{
+  await test.decode()
+  if(file.files[0]===blob)setPhoto(url)
+  else URL.revokeObjectURL(url)
+ }catch{
+  URL.revokeObjectURL(url)
+  $('#status').textContent='사진을 읽지 못했습니다. 다른 이미지를 골라 주세요.'
+ }
+ if(file.files[0]===blob)file.value=''
+}
+function show(){
+ const entry=entries.find(x=>x.id===selected)||entries[0]
+ selected=entry?.id||''
+ $('#story').textContent=entry?.text||'이름과 도시를 적으면 이곳에 첫 소식이 보입니다.'
+ $('#next').hidden=entries.length<2
+}
+$('#jump').onclick=()=>$('#sample').scrollIntoView({block:'center'})
+$('#next').onclick=()=>{
+ selected=entries[(entries.findIndex(x=>x.id===selected)+1)%entries.length].id
+ show()
+}
+function render(input){
+ const p=profile()
+ entries=evening(p,post)
+ faces()
+ $('#person').textContent=p.name||'새 사람'
+ $('#date').textContent=[p.home,'4월 3일','비'].filter(Boolean).join(' · ')
  const feed=$('#feed')
  feed.replaceChildren()
- const choices=evening(p,post)
- if(!choices.length)el('p',feed,'이름과 거주지를 적어 주세요.')
- for(const x of choices){
-  const entry=el('div',feed);entry.className='entry'
-  const row=el('div',entry);row.className='row'
-  el('small',row,x.title+'　·　'+x.why)
-  el('b',row,pct(x.share))
-  el('p',entry,x.text)
-  const track=el('div',entry);track.className='track'
-  el('div',track).style.width=pct(x.share)
+ for(const x of entries){
+  const row=el('p',feed)
+  el('small',row,x.title+'  '+Number((x.share*100).toFixed(1))+'% · '+x.why)
+  row.append(x.text)
  }
- $('#excluded').textContent=choices.length&&!choices.some(x=>x.id==='006')?'빵을 싫어해서 내일 먹을 빵을 기대하는 소식은 빠졌습니다.':''
+ let message=''
+ if(p.dislikes.length){
+  message='빵을 싫어해서 내일 먹을 빵을 기대하는 소식은 빠졌습니다.'
+  el('p',feed,message)
+ }
+ if(input){
+  const id=({traits:input.value==='정리정돈을 좋아함'?'023':'072',style:'072',
+   hobbies:({'독서':'023','작곡':'007','기타':'030','요리':'013'})[input.value],
+   bread:'006',job:({'서점 직원':'bookshop','제과점 직원':'bakery','회사원':'office'})[p.job],
+   day:'birthday',month:'birthday'})[input.name]
+  const match=entries.find(x=>x.id===id)
+  if(match){
+   selected=id
+   message=match.title+' · '+match.why
+   if(input.name==='style')message='첫 댓글 · '+(p.style||'존댓말')
+   if(input.name==='traits'&&p.initiates&&p.hesitates&&id==='072')message='먼저 말 걸기와 낯가림을 함께 고르면 첫 댓글은 기본 비중으로 돌아갑니다.'
+  }else if(['job','day','month','hobbies'].includes(input.name))selected=''
+ }
+ $('#status').textContent=message
+ show()
 }
+form.oninput=e=>{
+ const input=e.target
+ if(input===file)return
+
+ if(input===month)days()
+ if(input===fields.name||input===fields.home)input.setCustomValidity(input.value.trim()?'':'공백 외의 글자를 적어 주세요.')
+ render(input)
+}
+preset.onchange=()=>load(preset.selectedIndex)
+$('#clearForm').onclick=()=>{load(active,true);fields.name.focus()}
+function registered(done){
+ document.body.classList.toggle('done',done)
+ $('#path').textContent=done?'사람들  /  오늘의 소식':'사람들  /  새 사람 등록'
+ $('#heading').textContent=done?'비 오는 저녁':'이런 저녁을 보낼지도 몰라요'
+ $('#edit').hidden=!done
+ window.scrollTo(0,0)
+ const focusTarget=done?$('#next'):fields.name
+ focusTarget.focus({preventScroll:true})
+}
+
+form.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true},true)
+form.onsubmit=e=>{e.preventDefault();if(entries.length)registered(true)}
+$('#edit').onclick=()=>registered(false)
 load(0)
-</script></html>
+</script></body></html>

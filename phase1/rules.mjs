@@ -25,12 +25,13 @@ function judge(id,s){
 }
 export {judge,conditions,labels}
 
-// 같은 비 오는 저녁을 가정한 비교용 후보. 원고 번호가 없는 두 문장은 새 시안이다.
+// 같은 비 오는 저녁을 가정한 비교용 후보. 원고 번호가 없는 문장은 새 시안이다.
 function evening(p, post) {
  const name=p.name.trim()
  if(!name || !p.home.trim())return []
  const who=name+(/[가-힣]$/.test(name) ? (name.charCodeAt(name.length-1)-44032)%28?'이':'가' : ' · ')
- const has=(field,term)=>p[field]?.split(/[,，]/).some(v=>v.trim()===term)
+ const has=(field,term)=>Array.isArray(p[field]) ? p[field].includes(term)
+  : p[field]?.split(/[,，]/).some(v=>v.trim()===term)
  const comment=judge('072',{initiates:p.initiates,hesitates:p.hesitates,...post})
  const quote=({'존댓말':'끝나고 한 번 더 들었어요.','반말':'끝나고 한 번 더 들었어.','짧게':'두 번 들었어요.'})[p.style] || '끝나고 한 번 더 들었어요.'
  const entries=[]
@@ -47,6 +48,10 @@ function evening(p, post) {
  add('006','내일 아침',has('dislikes','빵')?0:bread?2:1,'내일 아침에 먹을 빵을 생각하며 잠들었습니다.',bread?'좋아하는 음식에 빵':'잠들기 전')
  if(/^0?4[.\/-]0?3$/.test(p.birthday?.trim()))add('birthday','생일',1,'케이크에 꽂았던 초를 씻어 내년 몫으로 챙겼습니다.','오늘 생일 · 새 원고')
  if(['서점 직원','서점원'].includes(p.job?.trim()))add('bookshop','서점',1,'집에 와서도 책등이 바깥을 향하게 가방을 정리했습니다.','서점 근무 · 새 원고')
+ if(p.job==='제과점 직원')add('bakery','제과점',1,'집에 가져온 식빵을 가게에서 하던 대로 진열했습니다.','제과점 근무 · 새 원고')
+ if(p.job==='회사원')add('office','퇴근 후',1,'집에 와서야 목에 걸린 사원증을 발견했습니다.','회사 근무 · 새 원고')
+ if(has('hobbies','요리'))add('013','저녁 준비',2,'마늘 한 쪽이라는 문장을 읽고 여섯 쪽을 다졌습니다.','요리')
+ if(has('hobbies','작곡'))add('007','잠결',1,'잠결에 들은 멜로디를 흥얼거려 녹음했습니다.','작곡')
  const total=entries.reduce((sum,x)=>sum+x.weight,0)
  return entries.map(x=>({...x,share:x.weight/total})).sort((a,b)=>b.weight-a.weight)
 }
