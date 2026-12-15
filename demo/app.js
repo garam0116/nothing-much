@@ -1,0 +1,232 @@
+scenery($('canvas'))
+const icons={
+ home:'M1 8h2V6h2V4h2V2h2v2h2v2h2v2h2v2h-2v5H9v-4H7v4H3v-5H1z',
+ people:'M4 2h5v6H4zM2 10h9v5H1v-4h1zM11 4h3v5h-3zM12 10h3v5h-3z',
+ board:'M1 2h14v10H8v2H6v1H4v-3H1zM3 4v6h10V4zM5 6h6v2H5z',
+ history:'M4 1h8v2h2v2h1v6h-1v2h-2v2H4v-2H2v-2H1V5h1V3h2zM4 4v8h8V4zM7 5h2v3h2v2H7z',
+ mail:'M0 3h16v11H0zM2 7v5h12V7h-2v2h-2v1H6V9H4V7zM3 5v1h2v1h2v1h2V7h2V6h2V5z'
+}
+const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
+const samples=[
+ ['한유진','도쿄, 일본','식빵 여섯 장 중 가장 잘 나온 한 장을 고르고 있습니다.','제과점에서 일합니다. 쉬는 날에도 빵을 굽습니다.'],
+ ['로빈 벨','런던, 영국','도시락 뚜껑을 열었다가 다시 닫았습니다.','서점에서 일합니다. 늦은 점심을 먹으며 게시판을 읽습니다.'],
+ ['유이','요코하마, 일본','기타 케이스에 붙은 가격표를 떼고 있습니다.','지난봄에 처음으로 기타를 샀습니다.'],
+ ['민수','서울, 대한민국','회사 냉장고에 넣어 둔 푸딩에 자기 이름을 썼습니다.','우표를 모읍니다. 같은 우표를 여러 장 갖고 있습니다.'],
+ ['Oliver Park','뉴욕, 미국','책의 마지막 장을 읽으려고 한 정거장 더 갔습니다.','지하철에서 책을 읽습니다.']
+]
+// Each post owns its comments. Personal notes stay on the profile.
+const threads=[
+ [1,'평소에 여기 빵 올리시는 분 오늘 쉬시나요?','오늘도 빵 사진 보고 점심 먹으려고 했는데요.',[[3,'오늘 월요일인데요. 그 집 월요일에 쉬어요.'],[1,'아. 그럼 저도 이제 밥 먹을게요.']]],
+ [2,'소리 작게 해 주세요','처음부터 끝까지 한 번도 안 틀리고 쳤어요. 맨 끝에 한숨은 못 잘랐어요.',[[1,'끝나고 한 번 더 들었어요.']]],
+ [3,'냉장고에 이름 쓸 때 무슨 펜 쓰세요?','물기가 있어서 자꾸 지워져요.',[[0,'저는 마스킹 테이프에 써서 붙여요.']]],
+ [4,'책갈피로 쓰던 영수증을 찾습니다','어느 책에 끼웠는지 기억이 안 나서 책을 전부 흔들어 보고 있어요.',[]],
+ [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'내일도 올려 주시나요?']]],
+ [0,'오늘은 집에서 구웠어요','여섯 장 중에 이게 제일 잘 나왔습니다.',[]]
+]
+const changes=[
+ [0,'오늘 구운 빵 사진을 자유게시판에 올렸습니다.'],
+ [1,'빈 도시락을 닫고 나서야 빵 사진을 발견했습니다.'],
+ [2,'예전에 저장한 첫 댓글을 다시 읽었습니다.'],
+ [3,'푸딩 뚜껑에 쓴 이름을 손가락으로 문질러 봤습니다.'],
+ [4,'내려야 했던 역으로 돌아가는 길에 다음 책을 펼쳤습니다.']
+]
+const cast=samples.map(([name,home,action,bio],id)=>({name,home,action,bio,photo:portrait(id),id}))
+function createWorld(people){
+ return {people,tick:0,log:people.map((p,i)=>({id:p.id,text:p.action,at:-i*3}))}
+}
+const worlds=[createWorld(cast),createWorld([])]
+let world=worlds[0],paused=false,stack=[],view='home',editing=null
+const page=$('#page'), dialog=$('dialog')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const isDemo=()=>world===worlds[0]
+const person=id=>world.people[id]
+const link=(to,label,css='plain')=>`<button class="${css}" data-to="${to}">${label}</button>`
+const author=id=>link('person/'+id,esc(person(id).name),'author')
+const avatar=p=>link('person/'+p.id,p.photo?`<img class="${p.photo.startsWith('data:')?'pixel':''}" alt="${esc(p.name)}" src="${esc(p.photo)}">`:esc(Array.from(p.name)[0]),'avatar')
+const zones={'대한민국':'Asia/Seoul','일본':'Asia/Tokyo','영국':'Europe/London','프랑스':'Europe/Paris','중국':'Asia/Shanghai','대만':'Asia/Taipei','독일':'Europe/Berlin','뉴욕, 미국':'America/New_York','로스앤젤레스, 미국':'America/Los_Angeles','런던, 캐나다':'America/Toronto'}
+function local(p,t=world.tick){
+ const zone=zones[p.home]||zones[p.home.split(/[,，]/)[1]?.trim()]
+ if(!zone)return ''
+ return new Date(Date.UTC(2026,6,6,13,14+t)).toLocaleTimeString('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit'})
+}
+const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
+function row(p,event){
+ const t=local(p,event?.at)
+ return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time>${event?'<small>'+(world.tick-event.at?world.tick-event.at+'분 전':'방금')+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
+}
+const add=()=>link('new','＋ 사람 등록')
+const roster=()=>heading('people','사람들 · '+world.people.length,add())+world.people.map(p=>row(p)).join('')
+const historyRows=(events)=>events.map(e=>row(person(e.id),e)).join('')
+let query=''
+function directoryRows(){
+ const matches=world.people.filter(p=>(p.name+' '+p.home).toLowerCase().includes(query.trim().toLowerCase()))
+ return matches.map(p=>`<div class="item entry">
+  ${avatar(p)}
+  <div><div class="meta">${author(p.id)}<small>${esc(p.home)}　${local(p)}</small></div>
+  <p>${esc([p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).join(' · ')||p.action)}</p></div>
+  ${link('edit/'+p.id,'수정','back')}</div>`).join('')||'<article>일치하는 사람이 없습니다.</article>'
+}
+function directory(){
+ return heading('people','인명부 · '+world.people.length,add())+
+  `<input id="lookup" type="text" value="${esc(query)}" aria-label="이름 또는 도시 검색" placeholder="이름 또는 도시 검색"><div id="results">${directoryRows()}</div>`
+}
+page.addEventListener('input',e=>{
+ if(e.target.id!=='lookup')return
+ query=e.target.value
+ $('#results').innerHTML=directoryRows()
+})
+function board(){
+ const ids=isDemo()?[...(world.tick?[5]:[]),0,1,2,3,4]:[]
+ return heading('board','자유게시판',view==='home'?link('board','전체 보기 ›'):'')+
+ (ids.map(i=>{
+  const [id,title,,comments]=threads[i]
+  return `<div class="post">${link('post/'+i,title+(comments.length?' <span class="count">['+comments.length+']</span>':''),'story')}${author(id)}</div>`
+ }).join('')||'<article>아직 올라온 글이 없습니다.</article>')
+}
+function recent(){
+ if(!isDemo())return ''
+ const [id,text]=threads[0][3].at(-1)
+ return `<div class="letter">${icon('mail')}최근 댓글<p>${author(id)}　${text}</p>${link('post/0','앞 이야기 읽기 →','back')}</div>`
+}
+function thread(i){
+ const [id,title,body,comments]=threads[i]
+ return heading('board','자유게시판')+`<article><h2>${title}</h2>${author(id)}<p>${body}</p></article>`+
+ heading('mail','공개 댓글 '+comments.length)+comments.map(([id,text])=>`<div class="item">${avatar(person(id))}<div>${author(id)}<p>${text}</p></div></div>`).join('')
+}
+function profileView(p){
+ let memory='',record=''
+ if(isDemo()&&p.id===2){
+  record='4월 3일　첫 기타를 샀습니다.<br>4월 21일　처음으로 '+link('post/1','연주를 공개했습니다.','back')
+  memory=author(1)+' 님이 남긴 첫 댓글을 캡처했습니다. 연습을 그만두고 싶은 날에 읽습니다.'
+ }else if(isDemo()&&p.id===1){
+  record='4월 21일　'+author(2)+' 님의 연주에 처음 댓글을 남겼습니다.'
+  memory='비 오는 날이면 그날 들었던 기타 소리가 생각납니다.'
+ }
+ const written=isDemo()?threads.map(([id,title],i)=>id===p.id&&(i!==5||world.tick)?'<p>'+link('post/'+i,title,'back')+'</p>':'').join(''):''
+ return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
+ '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
+ (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
+ heading('history','연대기')+'<article>'+(record||'7월 6일　인명부에 이름을 올렸습니다.')+'</article>'+
+ heading('board','작성한 글')+'<article>'+(written||'아직 쓴 글이 없습니다.')+'</article>'+
+ heading('home','생활 이력')+historyRows(world.log.filter(e=>e.id===p.id).slice(0,8))
+}
+const menus=[['home','홈'],['people','인명부'],['board','게시판'],['history','지난 소식']]
+function columns(a,b){return '<div class="columns"><div>'+a+'</div><div>'+b+'</div></div>'}
+function screen(){
+ const [key,n]=view.split('/')
+ if(!world.people.length)return heading('people','빈 인명부')+'<article><h2>첫 사람은 어디에 사나요?</h2><p>이름과 도시를 적으면 하루가 시작됩니다.</p>'+link('new','＋ 첫 사람 등록','primary')+'</article>'
+ switch(key){
+  case 'post':return columns(thread(+n),roster())
+  case 'person':return columns(profileView(person(+n)),board())
+  case 'people':return directory()
+  case 'board':return columns(board()+recent(),roster())
+  case 'history':return heading('history','지난 소식', '최근 '+world.log.length+'건')+historyRows(world.log)
+  default:
+   return columns(heading('history','최근 소식',add())+historyRows(world.log.slice(0,7)),board()+recent())
+ }
+}
+function renderPage(){
+ $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>7월 6일 월요일</small>'
+ page.innerHTML=(stack.length?link('back','‹ 돌아가기','back')+'<br><br>':'')+screen()
+ $('#world').textContent=isDemo()?'첫 방문 체험':'예시 세계로'
+ clock()
+}
+function clock(){
+ $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · 7월 6일'
+ $('#pause').textContent=paused?'이어 보기':'잠시 멈춤'
+ $('#advance').disabled=$('#pause').disabled=!world.people.length
+}
+function go(to,reset=false){
+ let y=0
+ if(reset){stack=[];query=''}
+ else if(to==='back')({view:to,y}=stack.pop())
+ else stack.push({view,y:scrollY})
+ view=to
+ renderPage()
+ page.focus({preventScroll:true})
+ scrollTo(0,y)
+}
+$('main').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const {to,menu}=b.dataset
+ if(menu)go(menu,true)
+ if(!to)return
+ if(to==='new'||to.startsWith('edit/'))openEditor(to==='new'?null:person(+to.split('/')[1]))
+ else go(to)
+}
+$('#world').onclick=()=>{world=worlds[+isDemo()];go('home',true)}
+$('#pause').onclick=()=>{paused=!paused;clock()}
+function recordAction(p){
+ world.log.unshift({id:p.id,text:p.action,at:world.tick})
+ if(world.log.length>100)world.log.pop()
+}
+function advance(){
+ if(!world.people.length||dialog.open)return
+ world.tick++
+ const examples=isDemo()?changes.length:0
+ const index=(world.tick-1)%world.people.length
+ const [id,text]=world.tick<=examples?changes[world.tick-1]:[index,nextAction(person(index))]
+ person(id).action=text
+ recordAction(person(id))
+}
+function nextAction(p){
+ const choices=evening({...p,today:'7-6'},post).filter(e=>!['post','browse','006'].includes(e.id)&&!e.text.endsWith(p.action))
+ let r=Math.random()*choices.reduce((s,e)=>s+e.weight,0)
+ const entry=choices.find(e=>(r-=e.weight)<=0)||choices[0]
+ return entry.text.slice(p.name.length).replace(/^(이|가| · )?\s*/,'')
+}
+$('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
+setInterval(()=>{if(!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
+function releaseDraft(url){
+ if(url!==editing?.photo)URL.revokeObjectURL(url)
+}
+function openEditor(p){
+ editing=p
+ active=-1
+ presets[3]=p?{...p,aging:p.aging?'on':'',height:p.height?.toString()||''}:{}
+ load(3)
+ for(const d of dialog.querySelectorAll('details'))d.open=false
+ $('#editorTitle').textContent=p?'인명부 · 프로필 수정':'인명부 · 새 사람 등록'
+ $('form .primary').textContent=p?'수정 완료':'등록하기'
+ dialog.showModal()
+ dialog.scrollTop=0
+ fields.name.focus({preventScroll:true})
+}
+$('#cancel').onclick=()=>dialog.close()
+dialog.onclose=()=>{releaseDraft(photo);photo='';editing=null}
+form.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true},true)
+form.onsubmit=e=>{
+ e.preventDefault()
+ const p={...Object.fromEntries(new FormData(form)),...profile(),photo}
+ p.today='7-6'
+ if(editing){
+  if(editing.photo!==photo)URL.revokeObjectURL(editing.photo)
+  Object.assign(editing,p)
+ }else{
+  editing={...p,id:world.people.length,action:nextAction(p)}
+  world.people.push(editing)
+  recordAction(editing)
+ }
+ dialog.close()
+ if(view==='people'){query='';renderPage()}
+ else if(view==='person/'+editing.id)renderPage()
+ else go('home',true)
+}
+$('#font').onchange=async e=>{
+ const value=e.target.value
+ let family=value,msg='메뉴와 본문 · '+e.target.selectedOptions[0].text
+ if(value==='Mona'){
+  try{
+   const face=await new FontFace('LocalMona','local("Mona"), local("모나")').load()
+   document.fonts.add(face)
+   family='LocalMona'
+  }catch{family='Galmuri';msg='모나 미설치 · 갈무리 11로 표시 중'}
+ }
+ if($('#font').value===value){
+  document.body.style.fontFamily=family+',sans-serif'
+  $('#fontInfo').textContent=msg
+ }
+}
+$('#font').dispatchEvent(new Event('change'))
+renderPage()
