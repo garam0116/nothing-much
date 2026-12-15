@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -40,6 +40,40 @@ export function parseScenes(source,volumeTwo,volumeThree){
    if(next!==229)throw Error('게시판 번호 확인')
   }
  }
+ if(fourth!==undefined){
+  if(!scenes[248])throw Error('3집 필요')
+  let next=249
+  const seen=new Set(Object.values(scenes).map(e=>e.text??e))
+  for(const line of fourth.split('\n')){
+   const [,id,when,text,parent,delay,body]=line.split('|').map(x=>x.trim())
+   if(!/^\d+$/.test(id))continue
+   const n=+id, social=n>=369, step=(n-369)%4
+   const follow=social?step!==0:n%2===0
+   if(id!==String(next++)||seen.has(text)||!text?.endsWith('.')||
+    (social?when!==['글','댓글','캡처','회상'][step]:!['아침','밤','부엌','집','외출'].includes(when))||
+    (follow?+parent!==n-1||!/^\d+$/.test(delay)||(+delay===0)!==(social&&step<3):parent!=='-'||delay!=='-')||
+    !body||(body!=='-')!==(social&&step<2)||when==='글'&&!/‘.+’/.test(text))
+    throw Error('4집 원고 확인 '+id)
+   scenes[n]={when,text,parent:follow?+parent:null,delay:+delay||0,body}
+   seen.add(text)
+  }
+  if(next!==449)throw Error('4집 번호 확인')
+ }
+ if(fifth!==undefined){
+  let next=449
+  const texts=new Set(Object.values(scenes).map(e=>e.text??e))
+  for(const line of fifth.split('\n')){
+   const [,id,parent,delay,text]=line.split('|').map(x=>x.trim())
+   if(!/^\d+$/.test(id))continue
+   const source=scenes[parent]
+   if(+id!==next++||!source?.parent||(+id<469?+parent<250||+parent>368:source.when!=='회상'||+parent!==372+4*(+id-469))||
+    !Number.isInteger(+delay)||+delay<30||+delay>60||!text?.endsWith('.')||texts.has(text))
+    throw Error('5집 원고 확인 '+id)
+   scenes[id]={parent:+parent,delay:+delay,text}
+   texts.add(text)
+  }
+  if(next!==489)throw Error('5집 번호 확인')
+ }
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -53,8 +87,19 @@ const activities={
  leisure:[36,39,55,65,66]
 }
 const weightFor=v=>[0,0,.5,1,1.5,2][v??3]
+const subjects=['생활','음식','자연','문화','생활','자연','여행','문화','음식','여행','자연','여행','음식','음식','문화','자연','문화','자연','생활','여행']
+const topicOf=n=>subjects[(n-369)/4]
+function affinity(pair){
+ return Math.min(10,(pair.replies||0)+2*(pair.received||0)+2*(pair.saved||0))
+}
+function recordContact(p,other,topic,step,at,index){
+ const pair=p.life.paired[other]??={}
+ const counter=step===1?'replies':step===0?'received':step===2?'saved':null
+ if(counter)pair[counter]=(pair[counter]||0)+1
+ p.life.memories.unshift({other,topic,step,at,index})
+}
 export function life(){
- return {last:{},paired:{},posts:{},plays:{},practice:0}
+ return {last:{},firstDay:{},notes:{},memories:[],paired:{},posts:{},plays:{},practice:0}
 }
 function withPartner(n,text,name){
  if(!partnerScenes.has(n))return text
@@ -77,7 +122,7 @@ export function candidates(scenes,p,people,c){
   if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
   const number=sceneId(n)
   const text=n>100?scenes[number].text:withPartner(n,scenes[number],q?.name)
-  options.push({number,text,other:q?.id,media:scenes[number].media,weight:weight*(had(n)?1:2)})
+  options.push({number,text:text.replace('{상대}',()=>q?.name),other:q?.id,media:scenes[number].media,weight:weight*(had(n)?1:2)})
  }
  for(const n of [1,2,3,4,5,9])add(n,morning)
  add(6,night);add(7,night);add(8,morning&&c.weekend);add(10,h>=4&&h<7)
@@ -108,12 +153,37 @@ export function candidates(scenes,p,people,c){
  add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
  add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
  add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
+ if(scenes[449])for(let n=449;n<=488;n++){
+  const {parent,delay}=scenes[n]
+  if(had(n)||s.firstDay[parent]==null||day-s.firstDay[parent]<delay)continue
+  if(n<469)add(n,true,4)
+  else {
+   const note=s.notes[parent-3]
+   const other=people.find(q=>q.id===note?.first)
+   if(note?.recalled!=null&&other)add(n,true,5,other)
+  }
+ }
+ // Each author can open a topic once. Replies belong to that author's copy.
+ if(scenes[369]&&visit){
+  for(let n=369;n<=445;n+=4){
+   add(n,write&&!s.notes[n],write*(p.favorite===topicOf(n) ? .7 : .22))
+   const note=s.notes[n]
+   if(!note?.keep||note.recalled!=null)continue
+   const other=people.find(x=>x.id===note.first)
+   if(other&&note.saved==null)add(n+2,true,6,other)
+   else if(other&&day-note.saved>=scenes[n+3].delay)add(n+3,true,5,other)
+  }
+ }
  for(const q of people){
   if(q.id===p.id)continue
   const t=q.life, same=p.home===q.home&&out, pair=s.paired[q.id]||{}
   const reverse=t.paired[p.id]||{}
   const together=same&&c.withPerson===q.id
   const known=together&&(pair.met||reverse.met)
+  if(visit&&scenes[369])for(const [topic,note] of Object.entries(t.notes)){
+   const familiar=1+affinity(pair)/10
+   add(+topic+1,note.first==null&&note.willing.has(p.id),visit*weightFor(p.reply)*familiar*4,q)
+  }
   const first=t.post?.first===p.id, mine=s.post?.first===q.id
   const social={pair:true,visible:t.post?.audio===true,listened:s.plays[q.id]>=2,first:t.post?.first!=null,
    initiates:p.approach>3,hesitates:p.approach<3}
@@ -148,7 +218,8 @@ export function candidates(scenes,p,people,c){
   const active={아침:morning,외출:out,집:c.activities?.includes('housework'),부엌:c.activities?.includes('kitchen'),밤:night}
   // Keep each setup until its owner sees the follow-up. A new cycle needs a fresh setup.
   const pending=new Set()
-  for(let n=101;n<=(scenes[149]?208:148);n++){
+  for(let n=101;n<=(scenes[249]?368:scenes[149]?208:148);n++){
+   if(n>=209&&n<=248)continue
    const {when,parent,delay}=scenes[sceneId(n)]
    if(parent){
     if(!had(parent)||had(n)&&s.last[n]>=s.last[parent])continue
@@ -174,7 +245,31 @@ export function applyScene(event,p,people,c){
  const q=people.find(x=>x.id===event.other)
  const pair=q&&(s.paired[q.id]??={}),reverse=q&&(q.life.paired[p.id]??={})
  if(n>=209&&n<=228)s.posts[n]={media:event.media,readers:new Set()}
- if(n>=229)q.life.posts[n-20].reply=p.id
+ if(n>=229&&n<=248){
+  const post=q.life.posts[n-20]
+  post.reply=p.id
+  recordContact(p,q.id,n-20,1,c.minute,post.index)
+ }
+ if(n>=469){
+  const topic=369+4*(n-469)
+  recordContact(p,q.id,topic,4,c.minute,s.notes[topic].index)
+  s.memories[0].number=n
+ }
+ if(n>=369&&n<=448){
+  const step=(n-369)%4,topic=n-step
+  if(step===0)s.notes[n]={at:c.minute,readers:new Set(),willing:new Set()}
+  else {
+   const note=step===1?q.life.notes[topic]:s.notes[topic]
+   if(step===1){
+    if(note.first!=null||p===q)throw Error('잘못된 첫 댓글')
+    note.first=p.id
+    note.replyAt=c.minute
+   }else if(step===2)note.saved=day
+   else note.recalled=day
+   recordContact(p,q.id,topic,step,c.minute,note.index)
+  }
+ }
+ s.firstDay[n]??=day
  s.last[n]=day
  switch(n){
   case 34:s.recording=true;break
@@ -197,11 +292,34 @@ export function applyScene(event,p,people,c){
 // Advance supporting actions independently of visible news.
 export function prepare(p,people,c){
  const s=p.life
+ if(c.read&&p.visit!==1)for(const [topic,post] of Object.entries(s.posts)){
+  if(post.reply==null||post.read)continue
+  post.read=true
+  recordContact(p,post.reply,+topic,0,c.minute,post.index)
+ }
+ if(c.read&&p.visit!==1)for(const [topic,note] of Object.entries(s.notes)){
+  if(note.first==null||note.read)continue
+  note.read=true
+  const pair=s.paired[note.first]??={}
+  // Decide only once, when the writer reads this particular reply.
+  const familiar=pair.received||pair.replies
+  const chance=.35+((p.emotion??3)-3)*.1+(familiar ? .15 : 0)
+  note.keep=(c.random??Math.random)()<chance
+  recordContact(p,note.first,+topic,0,c.minute,note.index)
+ }
  if(s.last[31]!=null&&c.practice)s.practice++
  if(s.post?.first!=null&&p.visit!==1&&c.read)s.post.read=true
  for(const q of people){
   if(q===p)continue
   if(p.visit!==1&&c.read){
+   // A reader decides once. Repeated visits do not turn a skipped post into a reply.
+   for(const [topic,note] of Object.entries(q.life.notes)){
+    if(note.first!=null||note.readers.has(p.id))continue
+    note.readers.add(p.id)
+    const match=p.favorite===topicOf(+topic)
+    const chance=(match ? .62 : p.favorite ? .08 : .24)+affinity(s.paired[q.id]||{})*.018+((p.approach??3)-3)*.03
+    if(p.reply!==1&&(c.random??Math.random)()<chance)note.willing.add(p.id)
+   }
    for(const post of Object.values(q.life.posts)){
     if(post.reply!=null)continue
     if(post.media==='녹음'&&!c.listen)continue
@@ -262,7 +380,7 @@ export function context(p,minute,random=Math.random){
  const rain=day%5===2
  const activities=['leisure','housework']
  if(hour>=6&&hour<23||chance(.25))activities.push('kitchen')
- return {minute,hour,activities,weekend:['Sat','Sun'].includes(clock.weekday),friday:clock.weekday==='Fri',
+ return {minute,hour,random,activities,weekend:['Sat','Sun'].includes(clock.weekday),friday:clock.weekday==='Fri',
   rain,afterRain:day%5===3,baking:chance(.2),concert:chance(.06),karaoke:chance(.08),
   practice:chance(.6),slump:chance(.3),pick:chance(.15),photography:p.hobbies?.includes('사진'),
   read:chance(.6),viewPhoto:chance(.7),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),

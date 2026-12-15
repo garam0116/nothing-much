@@ -157,6 +157,65 @@ assert.deepEqual(errors,[])
 console.log(width,'OK')
 await p.close()
 }
+const tab=await browser.newPage({viewport:{width:360,height:800}})
+const errors=[]
+tab.on('pageerror',e=>errors.push(String(e)))
+await tab.route('http://localhost/**',r=>r.fulfill({contentType:'text/html',body:fs.readFileSync('index.html')}))
+await tab.goto('http://localhost/index.html')
+await tab.click('#world')
+for(const name of ['하늘','별']){
+ await tab.locator('[data-to=new]').first().click()
+ await tab.fill('[name=name]',name)
+ await tab.fill('[name=home]','도쿄')
+ await tab.click('#cities div')
+ await tab.selectOption('[name=favorite]','생활')
+ if(name==='하늘'){
+  await tab.setInputFiles('#file',{name:'photo.png',mimeType:'image/png',buffer:shots['360-0']})
+  await tab.waitForSelector('#remove')
+ }
+ await tab.click('form .primary')
+}
+await tab.reload()
+assert.deepEqual(await tab.evaluate(()=>[world.people.length,person(0).favorite,person(0).photo.startsWith('data:image/')]),[2,'생활',true])
+await tab.evaluate(()=>{
+ const [a,b]=world.people
+ const c={minute:world.tick,hour:10,read:true,random:()=>0}
+ function run(p,n){
+  const e=candidates(dailyScenes,p,world.people,c).find(x=>+x.number===n)
+  applyScene(e,p,world.people,c)
+  publish(p,e)
+ }
+ const n=a.life.notes[369]?373:369
+ run(a,n)
+ prepare(b,world.people,c)
+ run(b,n+1)
+ prepare(a,world.people,c)
+ run(a,n+2)
+ checkpoint(Date.now()-5*86400000)
+})
+await tab.reload()
+assert.match(await tab.innerText('#welcome'),/60건/)
+const tick=await tab.evaluate(()=>world.tick)
+await tab.reload()
+assert.equal(await tab.evaluate(()=>world.tick),tick)
+await tab.evaluate(()=>go('person/0'))
+assert.match(await tab.textContent('#page'),/댓글을 캡처했습니다/)
+assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=360))
+assert(await tab.evaluate(()=>{
+ const [a,b]=world.people
+ const captured=a.life.memories.find(m=>m.step===2)
+ return affinity(a.life.paired[b.id])>0&&!b.life.memories.some(m=>m.index===captured.index&&m.step===2)
+}))
+await tab.locator('article .back').first().click()
+assert.match(await tab.innerText('#page'),/공개 댓글 1/)
+await tab.click('#day')
+await tab.click('#pause')
+const stopped=await tab.evaluate(()=>{checkpoint(Date.now()-86400000);return world.tick})
+await tab.reload()
+assert.equal(await tab.evaluate(()=>world.tick),stopped)
+assert.deepEqual(errors,[])
+await tab.close()
+console.log('사진, 관심사, 관계, 부재 진행과 일시 정지 복원 OK')
 if(process.argv[2]){
  const image=(width,i)=>`<img alt="${width}px" src="data:image/png;base64,${shots[width+'-'+i].toString('base64')}">`
  const sections=['시간순 홈','인명부　이름과 도시 검색','인명부　새 사람 등록']
