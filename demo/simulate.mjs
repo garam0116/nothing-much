@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parseScenes,life,context,prepare,candidates,choose,applyScene} from './daily.mjs'
+const scenes=parseScenes(readFileSync(new URL('../daily-events-001.md',import.meta.url),'utf8'))
+const ids=Object.keys(scenes).sort()
+const cast=[
+ ['하늘','도쿄, 일본','회사원'],['봄','도쿄, 일본','서점 직원'],
+ ['나래','런던, 영국'],['이안','서울, 대한민국'],['샘','뉴욕, 미국']
+]
+function setup(count){
+ return cast.slice(0,count).map(([name,home,job],id)=>({id,name,home,job,life:life(),
+  resources:{price:50,wallet:80,stock:true,photography:id===0}}))
+}
+function seeded(seed){
+ return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+}
+function run(count){
+ const random=seeded(706),people=setup(count),log=[],eligible=new Set(),last=new Map()
+ const gaps=[],fresh=[],dupes=[]
+ for(let day=0;day<30;day++){
+  const before=last.size
+  for(let slot=0;slot<6;slot++)for(const p of people){
+   const minute=day*1440+slot*240+p.id
+   const c=context(p,minute,random)
+   prepare(p,people,c)
+   const choices=candidates(scenes,p,people,c)
+   for(const e of choices){
+    eligible.add(e.number)
+    if(count===1)assert.equal(e.other,undefined)
+    assert(!/유이|민수|로빈|undefined/.test(e.text),e.text)
+   }
+   const e=choose(choices,log,random)
+   assert(e)
+   if(log.slice(0,10).some(r=>r.number===e.number))dupes.push(e.number)
+   if(last.has(e.number))gaps.push(minute-last.get(e.number))
+   last.set(e.number,minute)
+   applyScene(e,p,people,c)
+   log.unshift(e)
+  }
+  fresh.push(last.size-before)
+ }
+ assert.equal(dupes.length,0)
+ gaps.sort((a,b)=>a-b)
+ const missing=ids.filter(id=>!eligible.has(id))
+ const skipped=ids.filter(id=>eligible.has(id)&&!last.has(id))
+ return {count,total:log.length,kinds:last.size,missing,skipped,fresh,
+  median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
+}
+// Construct prerequisites independently of the random run, including rare inputs.
+function verify(){
+ const people=setup(2),[p,q]=people
+ const reached=new Set()
+ function list(c={}){
+  const entries=candidates(scenes,p,people,{minute:30*1440,hour:9,activities:['kitchen','housework','leisure'],...c})
+  entries.forEach(e=>reached.add(e.number))
+  return entries.map(e=>+e.number)
+ }
+ const initial=list()
+ for(const n of [15,31,34,40,44,63,68,72,73,83,85,86,88,92,98,99,100])assert(!initial.includes(n))
+ assert(!list({stock:true,wallet:1,price:2}).includes(31))
+ list({stock:true,wallet:2,price:2,weekend:true,baking:true,moved:true,powerBack:true,
+  concert:true,karaoke:true,composing:true,titleChanges:2,afterRain:true,snow:true,
+  remote:true,exam:true,payday:true,meeting:true,passed:true,vacationTomorrow:true,
+  photography:true,drafts:11,sameGreeting:10,selfLike:true,deletedWhileReplying:true,
+  cafe:true,quarrel:q.id,call:q.id,oldAddress:true,oldGroupPhoto:true})
+ list({hour:5});list({remote:true,meeting:true})
+ list({hour:22,rain:true,overtime:true})
+ p.home='런던, 영국';p.job='서점 직원'
+ list()
+ p.home=q.home
+ Object.assign(p.life.last,{7:0,14:0,31:0,37:0,43:0,56:0,62:0,67:0})
+ p.life.practice=2
+ p.life.photoChanged=true
+ list({practice:true,pick:true,seasons:4})
+ p.life.last[34]=1;p.life.recording=true
+ list()
+ p.life.last[35]=2
+ list()
+ p.life.post={first:q.id}
+ q.life.post={open:true}
+ p.life.plays[q.id]=1
+ assert(!list().includes(72))
+ p.life.plays[q.id]=2
+ assert(list().includes(72))
+ p.reply=1
+ assert(!list().includes(72))
+ p.reply=3
+ q.life.post.first=p.id
+ assert(!list().includes(72))
+ assert(!list().includes(73))
+ p.life.post.read=true
+ assert(list().includes(73))
+ p.life.post.saved=true
+ assert(!list().includes(73))
+ p.life.paired[q.id]={loan:{returned:true,diagram:true},greeting:{day:0,text:'안녕'},request:{sent:true}}
+ q.life.paired[p.id]={loan:{day:0,finished:true},orange:43200,request:{recorded:true}}
+ list({rain:true,practice:true,slump:true,friday:true,greeting:'안녕'})
+ assert.deepEqual(ids.filter(id=>!reached.has(id)),[])
+}
+verify()
+const runs=[run(1),run(5)]
+console.log('# 생활 소식 1집 · 30일 가속 결과\n')
+console.log('원고 001~100의 조건을 개별적으로 구성해 100건 모두 후보에 들어오는지 확인했습니다. 아래 표는 별도 시뮬레이션에서 실제로 선택된 결과입니다.\n')
+console.log('| 인물 | 총 소식 | 발견한 원고 | 조건 미충족 | 후보 중 미선택 | 반복 간격 중앙값 | 직전 10건 중복 |')
+console.log('|---|---|---|---|---|---|---|')
+for(const r of runs)console.log(`| ${r.count}명 | ${r.total}건 | ${r.kinds}종 | ${r.missing.length}종 | ${r.skipped.length}종 | ${r.median}시간 | ${r.dupes}건 |`)
+for(const r of runs){
+ console.log('\n## '+r.count+'명\n')
+ console.log('- 날짜별 첫 발견 수 · '+r.fresh.join(' → '))
+ console.log('- 조건 미충족 · '+r.missing.join(', '))
+ console.log('- 후보 중 미선택 · '+(r.skipped.join(', ')||'없음'))
+}
+console.log('\n## 실험 조건\n')
+console.log('시드 706으로 인물마다 4시간에 한 번씩 하루 6회 원고를 뽑았습니다. 한 명은 도쿄 회사원이며, 다섯 명은 여기에 도쿄 서점 직원과 런던·서울·뉴욕 거주자를 더했습니다. 첫 인물은 사진 취미가 있고 모두 기타 재고와 구매 여력이 있다고 가정했습니다. 인물과 문장이 달라도 원고 번호가 같으면 세계 전체에서 반복으로 셉니다.\n')
+console.log('데모와 같은 원고 판정과 추첨을 사용하며, 예시 장면과 번호 없는 프로필 문장은 제외합니다. 날씨와 보조 행동은 시험용입니다. 과거 기록, 네 계절 사진 등 입력이 없는 조건은 발생하지 않습니다. 표의 수치는 한 번의 실행 결과이며 실제 이용 통계가 아닙니다.\n')
+console.log('저장소 루트에서 `node demo/simulate.mjs`로 재현할 수 있습니다.')

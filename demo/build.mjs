@@ -1,3 +1,4 @@
+import {parseScenes} from './daily.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 const read = name=>readFileSync(new URL(name,import.meta.url),'utf8')
 const profile=read('../phase1/preview.html')
@@ -11,6 +12,8 @@ const part=(a,b)=>{
 const base=part('<!-- Copyright','</style>')
 const font=part('@font-face{font-family:Galmuri;', '\n')
 const data=font.match(/base64,([a-zA-Z0-9+/=]+)/)[1]
+const daily=parseScenes(read('../daily-events-001.md'))
+const engine=read('daily.mjs').replace(/^import .*$/m,'').replace(/^export /gm,'')
 const html=read('index.html.in')
  .replace('<!-- base -->',()=>base.replace(font,'')+'</style>')
  .replace('<!-- editor -->',()=>part('<div class="layout">','</section>')
@@ -23,7 +26,7 @@ const html=read('index.html.in')
    .replaceAll('URL.revokeObjectURL(photo)','releaseDraft(photo)')
    .replace('pair:true,visible:true,listened:true','pair:false,visible:false,listened:false'))
  .replace('/* art */',()=>read('art.js'))
- .replace('/* app */',()=>read('app.js').replace('GALMURI_DATA',data))
+ .replace('/* app */',()=>engine+'\n'+read('app.js').replace('DAILY_SCENES',()=>JSON.stringify(daily)).replace('GALMURI_DATA',data))
 const out=new URL('../index.html',import.meta.url)
 if(process.argv.includes('--check')){
  if(read('../index.html')!==html)throw Error('node demo/build.mjs 실행 필요')
