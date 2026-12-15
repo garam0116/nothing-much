@@ -222,10 +222,33 @@ export function prepare(p,people,c){
 }
 
 export const epoch=Date.UTC(2026,6,6,13,14)
-const timeZones={'대한민국':'Asia/Seoul','일본':'Asia/Tokyo','영국':'Europe/London','프랑스':'Europe/Paris','중국':'Asia/Shanghai','대만':'Asia/Taipei','독일':'Europe/Berlin','뉴욕, 미국':'America/New_York','로스앤젤레스, 미국':'America/Los_Angeles','런던, 캐나다':'America/Toronto'}
+const timeZones=new Map([
+ ['Asia/Seoul','대한민국'],['Asia/Tokyo','일본'],['Asia/Shanghai','중국'],['Asia/Taipei','대만'],
+ ['Asia/Singapore','싱가포르'],['Asia/Bangkok','태국'],['Asia/Ho_Chi_Minh','베트남'],['Asia/Manila','필리핀'],
+ ['Asia/Kuala_Lumpur','말레이시아'],['Asia/Jakarta','자카르타, 인도네시아'],['Asia/Kolkata','인도'],
+ ['America/New_York',...['뉴욕','보스턴','워싱턴 D.C.','마이애미','애틀랜타'].map(c=>c+', 미국')],
+ ['America/Los_Angeles',...['로스앤젤레스','샌프란시스코','시애틀','샌디에이고','라스베이거스'].map(c=>c+', 미국')],
+ ['America/Chicago','시카고, 미국'],['Pacific/Honolulu','호놀룰루, 미국'],
+ ['America/Toronto','런던, 캐나다','토론토, 캐나다','몬트리올, 캐나다','오타와, 캐나다'],['America/Vancouver','밴쿠버, 캐나다'],
+ ['Europe/London','영국'],['Europe/Paris','프랑스'],['Europe/Berlin','독일'],['Europe/Rome','이탈리아'],
+ ['Europe/Madrid','마드리드, 스페인','바르셀로나, 스페인'],['Europe/Lisbon','리스본, 포르투갈'],
+ ['Europe/Amsterdam','네덜란드'],['Europe/Brussels','벨기에'],['Europe/Zurich','스위스'],['Europe/Vienna','오스트리아'],
+ ['Europe/Dublin','아일랜드'],['Europe/Prague','체코'],['Europe/Warsaw','폴란드'],['Europe/Stockholm','스웨덴'],
+ ['Europe/Helsinki','핀란드'],['Europe/Oslo','노르웨이'],['Europe/Copenhagen','덴마크'],
+ ['Europe/Moscow','모스크바, 러시아','상트페테르부르크, 러시아'],['Europe/Istanbul','튀르키예'],
+ ['Australia/Sydney','시드니, 호주','캔버라, 호주'],['Australia/Melbourne','멜버른, 호주'],
+ ['Australia/Brisbane','브리즈번, 호주'],['Australia/Perth','퍼스, 호주'],['Pacific/Auckland','오클랜드, 뉴질랜드','웰링턴, 뉴질랜드'],
+ ['America/Mexico_City','멕시코시티, 멕시코'],['America/Sao_Paulo','상파울루, 브라질','리우데자네이루, 브라질'],
+ ['America/Argentina/Buenos_Aires','부에노스아이레스, 아르헨티나'],['Asia/Dubai','아랍에미리트'],
+ ['Africa/Cairo','이집트'],['Africa/Johannesburg','남아프리카 공화국']
+].flatMap(([zone,...homes])=>homes.map(home=>[home,zone])))
+export function zoneFor(home){
+ const [city,country]=home.split(/[,，]/).map(s=>s.trim())
+ return timeZones.get(city+', '+country)??timeZones.get(country)
+}
 const clocks=new Map()
 export function localClock(home,minute){
- const zone=timeZones[home]||timeZones[home.split(/[,，]/)[1]?.trim()]
+ const zone=zoneFor(home)
  if(!zone)return null
  if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
  const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
