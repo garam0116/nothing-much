@@ -23,6 +23,7 @@ const places = [
  ['브라질/Brazil','상파울루/Sao Paulo','리우데자네이루/Rio de Janeiro'],['아르헨티나/Argentina','부에노스아이레스/Buenos Aires'],
  ['아랍에미리트/UAE','두바이/Dubai'],['이집트/Egypt','카이로/Cairo'],['남아프리카 공화국/South Africa','케이프타운/Cape Town','요하네스버그/Johannesburg']
 ].flatMap(([country,...cities])=>cities.map(city=>({
+ countries:country.toLowerCase().split('/'),
  label:city.split('/')[0]+', '+country.split('/')[0],
  keys:(city+'/'+country).toLowerCase().split('/')
 })))
@@ -34,4 +35,8 @@ function findPlaces(query){
   .sort((a,b)=>Number(b.keys.includes(words[0]))-Number(a.keys.includes(words[0])))
   .map(p=>p.label)
 }
-export {findPlaces}
+function countryName(value){
+ const text=value.trim()
+ return places.find(p=>p.countries.includes(text.toLowerCase()))?.label.split(', ')[1]??text
+}
+export {findPlaces,countryName}
