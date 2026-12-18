@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nothing Much · 백업과 이어하기</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5ef;color:#243f42;font:16px/1.65 system-ui,sans-serif;word-break:keep-all}main{max-width:1130px;margin:auto;padding:4vw}header,section{display:flex;justify-content:space-between;gap:16px}header{border-bottom:2px solid;padding-bottom:10px}header,small{font-weight:bold;font-size:14px;color:#226759}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.05em;margin-bottom:5px}h2{font-size:21px;margin:6px 0}p{margin:5px 0 20px}section{margin:26px 0}article{min-width:0;flex:1;padding:20px;background:white;border-top:4px solid #718599;display:flex;flex-direction:column}article:first-child{background:#dcefe5;border-color:#16705e}article:last-child{border-color:#b48653}aside{padding:20px;background:#fff;border:1px solid #c8d5cb}button,.file{cursor:pointer;background:#175f55;color:white;font:inherit;padding:10px 14px;border:none;border-radius:5px;display:inline-block;text-align:center}article div{margin-top:auto;display:grid;gap:8px}.sub{background:#eef3f1;color:#184b46;border:1px solid #b3c7bf}textarea{display:block;width:100%;padding:10px;margin:10px 0;font-size:16px}output{display:block;margin-top:12px;color:#165948;font-weight:bold}footer{margin-top:24px;font-size:14px}input{max-width:100%}button:focus-visible{outline:3px solid orange}
+@media(max-width:820px){section{display:block}article{margin-bottom:14px}header{font-size:12px}button{margin-bottom:4px}}
+</style>
+<main>
+<header><span>NOTHING MUCH</span><span>백업과 이어하기　/　시안 03종</span></header>
+<h1>이 브라우저에 자동 저장됩니다</h1>
+<p>다른 기기로 옮길 때만 백업을 만드세요. 새 기기에서 불러온 뒤에는 두 기기의 기록이 따로 진행됩니다.</p>
+<section>
+<article><small>A　추천</small><h2>코드와 파일 함께 쓰기</h2><p>휴대폰에서는 코드를 복사하고, 사진이 많거나 메신저에서 글이 잘리면 같은 내용을 JSON 파일로 옮깁니다.</p><div><button data-copy>백업 코드 복사</button><button class="sub" data-save>JSON 파일 저장</button></div></article>
+<article><small>B　복사 중심</small><h2>가벼운 코드로 옮기기</h2><p>사진을 빼고 인물과 생활 기록만 옮깁니다. 새 기기에서 사진을 다시 등록해야 합니다. 원래 기기의 사진은 남습니다.</p><div><button data-copy="lite">사진 없이 코드 복사</button></div></article>
+<article><small>C　파일 중심</small><h2>날짜별로 보관하기</h2><p>사진을 포함한 기록을 날짜가 붙은 파일로 보관합니다. 예전 기록을 찾아 복원할 때 편합니다.</p><div><button data-save>전체 백업 파일 저장</button><button class="sub" id="choose">파일 불러오기</button></div></article>
+</section>
+<aside>
+<small>체험용 데이터만 사용 · 실제 게임 저장소와 연결되지 않습니다</small>
+<h2>새 기기에서 이어하기</h2>
+<label for="code">위에서 복사한 코드를 붙여넣거나 저장한 파일을 선택하세요.</label>
+<textarea id="code" rows="3" placeholder="NM1.…" spellcheck="false"></textarea>
+<button id="check">코드 확인</button> <input aria-label="체험 파일 선택" id="file" type="file" accept=".json">
+<output role="status" id="status">현재 기기　민수 · 3일째</output>
+<button id="restore" hidden style="margin-top:10px;display:none">체험 기록 교체</button>
+</aside>
+<footer><b>코드는 얼마나 길까요?</b> 예시 인물 5명의 30일 기록은 사진 포함 약 2만 4천 자, 사진 제외 약 1만 9천 자였습니다. 실제 사진과 진행 상황에 따라 달라집니다. 위 체험은 짧은 예제입니다.
+<p>백업은 암호화되지 않습니다. 본인만 볼 수 있는 곳에 보관하세요. 실제 적용 시에는 복원 전에 기존 기록을 내보내고 두 세계의 인물 수와 저장 시점을 비교하도록 제안합니다.</p></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const show=t=>el('status').textContent=t
+const sample=lite=>({format:'NM-preview',version:1,day:30,name:'유이',photo:!lite})
+let ready=null
+function clearPreview(){ready=null;el('restore').style.display='none'}
+function preview(v){
+ clearPreview()
+ if(![true,false].some(lite=>JSON.stringify(v)===JSON.stringify(sample(lite))))throw Error()
+ ready=v
+ show('현재 민수 · 3일째 → 백업 유이 · 30일째 · 사진 '+(v.photo?'포함':'제외')+'　교체하시겠어요?')
+ el('restore').hidden=false;el('restore').style.display='inline-block'
+}
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{
+ clearPreview()
+ const s='NM1.'+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(sample(!!b.dataset.copy)))))
+ el('code').value=s
+ try{await navigator.clipboard.writeText(s);show('코드를 복사했습니다. 아래에서 코드를 확인하세요.')}
+ catch{el('code').select();show('자동 복사가 제한되어 코드를 선택했습니다. 직접 복사하거나 바로 확인하세요.')}
+})
+document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(sample(false))],{type:'application/json'}))
+ a.download='NM-preview-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+})
+el('code').oninput=clearPreview
+el('check').onclick=()=>{
+ try{const s=el('code').value.trim();if(!s.startsWith('NM1.'))throw Error()
+ preview(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.slice(4)),c=>c.charCodeAt(0)))))}
+ catch{clearPreview();show('체험용 코드를 다시 확인해 주세요. 기존 기록은 유지됩니다.')}
+}
+el('choose').onclick=()=>el('file').click()
+el('file').onchange=async e=>{
+ try{const f=e.target.files[0];if(!f||f.size>1024)throw Error();preview(JSON.parse(await f.text()))}
+ catch{clearPreview();show('이 페이지에서 받은 체험 파일을 선택하세요.')}
+ e.target.value=''
+}
+el('restore').onclick=()=>{if(ready)show('체험 완료 · 유이의 30일째 기록을 열었습니다. 실제 게임 기록은 그대로입니다.');clearPreview()}
+</script></html>
