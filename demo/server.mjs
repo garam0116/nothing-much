@@ -36,8 +36,8 @@ function validate(data){
 export function server(file,remote){
  if(remote){
   const url=new URL(remote.origin)
-  if(url.protocol!=='https:'||url.origin!==remote.origin||!remote.key||!remote.cert||
-     typeof remote.invite!=='string'||remote.invite.length<24)throw Error('HTTPS 주소, 인증서, 개인키와 24자 이상 초대 코드가 필요합니다.')
+  if(url.protocol!=='https:'||url.origin!==remote.origin||(!remote.proxy&&(!remote.key||!remote.cert))||
+     typeof remote.invite!=='string'||remote.invite.length<24||remote.invite==='replace-with-a-random-private-code')throw Error('HTTPS 주소, 인증서, 개인키와 24자 이상 초대 코드가 필요합니다.')
  }
 
  const db=new DatabaseSync(file)
@@ -105,13 +105,14 @@ export function server(file,remote){
    return {rev:rev+1,at}
   }catch(e){db.exec('ROLLBACK');throw e}
  }
- const app=remote?createSecureServer({key:remote.key,cert:remote.cert}):createServer()
+ const app=remote&&!remote.proxy?createSecureServer({key:remote.key,cert:remote.cert}):createServer()
  app.on('request',async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Frame-Options','DENY')
   res.setHeader('X-Content-Type-Options','nosniff')
   try{
    if(remote){
+    if(remote.proxy&&req.headers['x-forwarded-proto']!=='https')fail(403)
     if(req.headers.host!==new URL(remote.origin).host)fail(403)
     res.setHeader('Strict-Transport-Security','max-age=86400')
    }else if(!['localhost','127.0.0.1'].some(h=>req.headers.host===h+':'+app.address().port))fail(403)
@@ -129,12 +130,15 @@ export function server(file,remote){
  return app
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const {NM_ORIGIN,NM_CERT,NM_KEY,NM_INVITE,NM_DATA}=process.env
- const remote=NM_ORIGIN||NM_CERT||NM_KEY||NM_INVITE?{
-  origin:NM_ORIGIN,cert:readFileSync(NM_CERT),key:readFileSync(NM_KEY),invite:NM_INVITE
+ const {NM_ORIGIN,NM_CERT,NM_KEY,NM_INVITE,NM_DATA,NM_PROXY,PORT}=process.env
+ const proxy=NM_PROXY==='1'
+ if(proxy&&!NM_DATA)throw Error('영구 저장 경로 NM_DATA가 필요합니다.')
+ const remote=proxy||NM_ORIGIN||NM_CERT||NM_KEY||NM_INVITE?{
+  origin:NM_ORIGIN,invite:NM_INVITE,proxy,
+  ...(!proxy&&{cert:readFileSync(NM_CERT),key:readFileSync(NM_KEY)})
  }:null
  const dir=NM_DATA||join(homedir(),'.nothing-much')
  mkdirSync(dir,{recursive:true,mode:0o700})
  const host=remote?'0.0.0.0':'127.0.0.1'
- server(join(dir,'worlds.sqlite'),remote).listen(8787,host,()=>console.log(remote?.origin??'http://127.0.0.1:8787/'))
+ server(join(dir,'worlds.sqlite'),remote).listen(proxy?Number(PORT||8787):8787,host,()=>console.log(remote?.origin??'http://127.0.0.1:8787/'))
 }
