@@ -28,7 +28,7 @@ const html=read('index.html.in')
    .replaceAll('URL.revokeObjectURL(photo)','releaseDraft(photo)')
    .replace('pair:true,visible:true,listened:true','pair:false,visible:false,listened:false'))
  .replace('/* art */',()=>read('art.js'))
- .replace('/* app */',()=>engine+'\n'+read('sync.js')+'\n'+read('app.js').replace('DAILY_SCENES',()=>JSON.stringify(daily)).replace('GALMURI_DATA',data))
+ .replace('/* app */',()=>engine+'\n'+read('sync.js')+'\n'+read('backup.js')+'\n'+read('app.js').replace('DAILY_SCENES',()=>JSON.stringify(daily)).replace('GALMURI_DATA',data))
 const out=new URL('../index.html',import.meta.url)
 if(process.argv.includes('--check')){
  if(read('../index.html')!==html)throw Error('node demo/build.mjs 실행 필요')

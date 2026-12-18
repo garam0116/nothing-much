@@ -153,7 +153,7 @@ function relationships(p){
   const closeness=affinity(pair)
   const feeling=closeness>=7?'반가운 이름':closeness>=3?'낯익은 이름':'이제 막 알게 된 사람'
   cards.push('<article>'+author(id)+' · '+feeling+'<br>'+(pair.received&&pair.replies?'서로 댓글을 주고받았습니다.':pair.received?'내 글에 답해 준 사람입니다.':'글을 읽고 먼저 말을 걸었습니다.')+
-   '<p>남긴 첫 댓글 '+(pair.replies||0)+'건 · 읽은 첫 댓글 '+(pair.received||0)+'건</p>'+
+   '<p>남긴 첫 댓글 '+esc(pair.replies||0)+'건 · 읽은 첫 댓글 '+esc(pair.received||0)+'건</p>'+
    '<small>첫 교류</small>'+line(first)+(events.length>1?'<small>최근 기억</small>'+line(events[0]):'')+
    (events.length>2?'<details><summary>그 사이의 기억 '+(events.length-2)+'건</summary>'+events.slice(1,-1).map(line).join('')+'</details>':'')+'</article>')
  }
@@ -325,7 +325,7 @@ function nextAction(p){
  return entry.text
 }
 $('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
-setInterval(()=>{if(!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
+setInterval(()=>{if(!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!$('#backup').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
 function releaseDraft(url){
  if(url!==editing?.photo)URL.revokeObjectURL(url)
 }
@@ -465,6 +465,7 @@ function resume(source,now=Date.now()){
 async function startGame(){
  if(syncEnabled)await startAccount()
  else resume()
+ if(!cloud.token)setupBackup()
  $('#font').onchange=applyFont
  renderPage()
  applyFont()
