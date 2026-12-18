@@ -3,8 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nothing Much · 오늘의 소식</title>
+<!-- account-server -->
 <!-- base -->
 <style>
+#account{margin:10px 0;padding:10px;background:var(--paper);font-size:14px;overflow-wrap:anywhere}#accountPanel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}#accountPanel>*{max-width:100%}#accountPanel form{padding:0;display:grid;gap:8px}#accountPanel input{max-width:100%;min-width:0}
 body{--ink:#283e55;--accent:#81532d;--line:#d6c8ac;--paper:#fffefa;--tint:#faf1de;
 background:linear-gradient(#669dc515 1px,transparent 1px),linear-gradient(90deg,#669dc515 1px,transparent 1px),#fbf4e4;background-size:16px 16px}
 /* Keep injected preview themes from overriding the chosen face on individual elements. */
@@ -100,6 +102,7 @@ dialog .photo{max-width:100px}
 </style>
 <body id="nm-game">
 <main>
+<details id="account" hidden><summary>계정으로 이어하기</summary><div id="accountPanel"></div><p id="accountInfo" role="status"></p></details>
 <div class="bottom"><label>글꼴 <select id="font"><option value="Galmuri">갈무리 11</option><option value="Mona">모나 (설치 시)</option><option value="sans-serif">기본 고딕</option></select></label>
 <button id="world">첫 방문 체험</button>
 </div>
