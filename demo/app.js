@@ -325,7 +325,7 @@ function nextAction(p){
  return entry.text
 }
 $('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
-setInterval(()=>{if(!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
+setInterval(()=>{if(!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
 function releaseDraft(url){
  if(url!==editing?.photo)URL.revokeObjectURL(url)
 }
@@ -408,16 +408,19 @@ const saveKey='nothing-much.v1:'+location.pathname
 const storageStatus=$('#storage')
 const slotMs=4*60*60*1000
 let previous=null,locked=false
-function checkpoint(at=Date.now()){
- if(locked)return
+function checkpoint(at=Date.now(),catchUp=false){
+ if(locked||cloud.blocked)return
+ if(cloud.token){
+  cloud.pending={data:JSON.parse(saveJSON(snapshotData())),catchUp}
+  return flushWorld()
+ }
  try{
   if(localStorage.getItem(saveKey)!==previous){
    locked=true
    storageStatus.textContent='다른 탭에서 저장했습니다. 새로고침하면 최신 기록을 불러옵니다. 이 탭은 저장을 멈췄습니다.'
    return
   }
-  const snapshot=JSON.stringify({worlds,active:+!isDemo(),paused,at},
-   (_,value)=>value instanceof Set?[...value]:value)
+  const snapshot=saveJSON({...snapshotData(),at})
   localStorage.setItem(saveKey,snapshot)
   previous=snapshot
   storageStatus.textContent='이 브라우저에 사진과 진행 상황을 저장했습니다.'
@@ -425,9 +428,9 @@ function checkpoint(at=Date.now()){
   storageStatus.textContent='저장하지 못했습니다. 브라우저 저장 권한과 남은 공간을 확인해 주세요.'
  }
 }
-function resume(){
+function resume(source,now=Date.now()){
  try{
-  previous=localStorage.getItem(saveKey)
+  previous=source??localStorage.getItem(saveKey)
   if(!previous){
    storageStatus.textContent='사진과 진행 상황은 이 브라우저에 자동 저장됩니다.'
    return
@@ -443,13 +446,13 @@ function resume(){
   worlds.splice(0,2,...data.worlds)
   world=worlds[data.active]
   paused=data.paused
-  storageStatus.textContent='이 브라우저에 저장된 기록을 불러왔습니다.'
+  if(!cloud.token)storageStatus.textContent='이 브라우저에 저장된 기록을 불러왔습니다.'
   if(paused||!world.people.length)return
-  const elapsedSlots=Math.floor((Date.now()-data.at)/slotMs)
+  const elapsedSlots=Math.floor((now-data.at)/slotMs)
   if(elapsedSlots<=0)return
   const count=Math.min(540,elapsedSlots)
   advanceSlots(count)
-  checkpoint(data.at+elapsedSlots*slotMs)
+  checkpoint(data.at+elapsedSlots*slotMs,true)
   const message=$('#welcome')
   message.hidden=false
   message.textContent='자리를 비운 사이 '+count*4+'시간 동안 소식 '+count*world.people.length+'건이 생겼습니다.'+
@@ -459,7 +462,11 @@ function resume(){
   storageStatus.textContent='저장 기록을 열 수 없어 자동 저장을 중지했습니다.'
  }
 }
-resume()
-$('#font').onchange=applyFont
-renderPage()
-applyFont()
+async function startGame(){
+ if(syncEnabled)await startAccount()
+ else resume()
+ $('#font').onchange=applyFont
+ renderPage()
+ applyFont()
+}
+startGame()

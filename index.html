@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nothing Much · 오늘의 소식</title>
+<!-- account-server -->
 <!-- Copyright (c) 2019–2025 Lee Minseo (quiple@quiple.dev)
 
 This font software is licensed under the SIL Open Font License, Version 1.1.
@@ -181,6 +182,7 @@ body.done .layout{display:block}
 }
 </style>
 <style>
+#account{margin:10px 0;padding:10px;background:var(--paper);font-size:14px;overflow-wrap:anywhere}#accountPanel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}#accountPanel>*{max-width:100%}#accountPanel form{padding:0;display:grid;gap:8px}#accountPanel input{max-width:100%;min-width:0}
 body{--ink:#283e55;--accent:#81532d;--line:#d6c8ac;--paper:#fffefa;--tint:#faf1de;
 background:linear-gradient(#669dc515 1px,transparent 1px),linear-gradient(90deg,#669dc515 1px,transparent 1px),#fbf4e4;background-size:16px 16px}
 /* Keep injected preview themes from overriding the chosen face on individual elements. */
@@ -276,6 +278,7 @@ dialog .photo{max-width:100px}
 </style>
 <body id="nm-game">
 <main>
+<details id="account" hidden><summary>계정으로 이어하기</summary><div id="accountPanel"></div><p id="accountInfo" role="status"></p></details>
 <div class="bottom"><label>글꼴 <select id="font"><option value="Galmuri">갈무리 11</option><option value="Mona">모나 (설치 시)</option><option value="sans-serif">기본 고딕</option></select></label>
 <button id="world">첫 방문 체험</button>
 </div>
@@ -1287,6 +1290,141 @@ function context(p,minute,random=Math.random){
   ...p.resources}
 }
 
+// Only the account server enables this panel. File downloads stay offline.
+const syncEnabled=!!document.querySelector('meta[name="account-server"]')
+const cloud={token:syncEnabled&&sessionStorage.getItem('nm-session'),rev:0,busy:false,pending:null,blocked:false}
+const saveJSON=data=>JSON.stringify(data,(_,v)=>v instanceof Set?[...v]:v)
+const snapshotData=()=>({worlds,active:+!isDemo(),paused})
+async function requestAccount(route,data={}){
+ const response=await fetch('/'+route,{method:'POST',headers:{
+  'Content-Type':'application/json',Authorization:'Bearer '+(cloud.token||'')
+ },body:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
+ if(!response.ok)throw response.status
+ return response.json()
+}
+function syncMessage(text){
+ storageStatus.textContent=text
+ $('#accountInfo').textContent=text
+}
+function syncFailure(status){
+ if(status===401)sessionStorage.removeItem('nm-session')
+ if(dialog.open)dialog.close()
+ cloud.blocked=true
+ $('#shell').inert=true
+ $('#world').disabled=true
+ $('#account').open=true
+ syncMessage(({401:'로그인이 만료됐습니다.',409:'다른 기기가 먼저 저장했습니다.',413:'저장 용량 8MB를 초과했습니다.'})[status]||'서버에 연결하거나 기록을 열 수 없습니다.')
+ $('#accountPanel').innerHTML='<button id="refreshWorld">저장하지 않은 변경을 버리고 다시 열기</button>'
+ $('#refreshWorld').onclick=()=>{cloud.pending=null;location.reload()}
+ if(!cloud.pending&&status===409)$('#refreshWorld').textContent='최신 기록 열기'
+ if(cloud.pending&&status!==401&&status!==409){
+  const retry=document.createElement('button')
+  retry.textContent='저장 재시도'
+  retry.onclick=()=>{cloud.blocked=false;accountControls();flushWorld()}
+  $('#accountPanel').prepend(retry)
+ }
+}
+function savedMessage(){
+ syncMessage('서버 저장 · '+cloud.rev+'판 · '+new Date(cloud.at).toLocaleString('ko-KR'))
+}
+async function flushWorld(){
+ if(cloud.busy||cloud.blocked)return
+ cloud.busy=true
+ syncMessage('서버 저장 대기 중')
+ try{
+  while(cloud.pending){
+   const next=cloud.pending
+   const result=await requestAccount('save',{rev:cloud.rev,...next})
+   Object.assign(cloud,result)
+   if(cloud.pending===next)cloud.pending=null
+  }
+  savedMessage()
+ }catch(e){syncFailure(e)}
+ finally{cloud.busy=false}
+}
+function accountControls(){
+ $('#shell').inert=false
+ $('#world').disabled=false
+ $('#accountPanel').innerHTML='<button id="versions">이전 기록 보기</button><button id="signOut">로그아웃</button><select hidden aria-label="저장 시점" id="revision"></select><button hidden id="recover">복원</button>'
+ $('#signOut').onclick=async()=>{
+  if(cloud.busy||cloud.pending)return
+  cloud.blocked=true
+  $('#shell').inert=true
+  $('#world').disabled=true
+  try{await requestAccount('logout')}catch{ /* Local sign-out also works offline. */ }finally{sessionStorage.removeItem('nm-session');location.reload()}
+ }
+ $('#versions').onclick=async()=>{
+  try{
+   const {rev,history}=await requestAccount('history')
+   if(rev!==cloud.rev)return syncFailure(409)
+   const select=$('#revision')
+   select.replaceChildren(...history.slice(1).map(r=>new Option(r.rev+'판 · '+new Date(r.at).toLocaleString('ko-KR'),r.rev)))
+   select.hidden=$('#recover').hidden=!select.length
+   if(!select.length)syncMessage('아직 이전 기록이 없습니다.')
+  }catch(e){syncFailure(e)}
+ }
+ $('#recover').onclick=async()=>{
+  if(cloud.busy||cloud.pending||cloud.blocked||!confirm('두 세계와 사진을 선택한 시점으로 복원할까요? 현재 기록도 이전 판으로 남습니다.'))return
+  cloud.blocked=true
+  $('#shell').inert=true
+  $('#world').disabled=true
+  try{await requestAccount('restore',{rev:cloud.rev,target:Number($('#revision').value)});location.reload()}
+  catch(e){syncFailure(e)}
+ }
+}
+async function startAccount(){
+ $('#account').hidden=false
+ if(!cloud.token){
+  $('#accountPanel').innerHTML='<form id="loginForm"><label>아이디 <input name="username" autocomplete="username" minlength="2" maxlength="32" required></label><label>비밀번호 <input name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required></label><small>아이디는 한글, 영문, 숫자, 밑줄, 붙임표로 2~32자, 비밀번호는 10자 이상입니다.</small><div><button>로그인</button> <button value="register">가입</button></div></form>'
+  if(location.protocol==='https:'){
+   $('#loginForm small').insertAdjacentHTML('beforebegin','<label>가입용 초대 코드 <input type="password" name="invite" autocomplete="off" placeholder="로그인 시 생략"></label>')
+  }
+  $('#loginForm').onsubmit=async e=>{
+   e.preventDefault()
+   const f=e.target.elements
+   try{
+    const {token}=await requestAccount(e.submitter?.value||'login',{name:f.username.value,password:f.password.value,invite:f.invite?.value})
+    sessionStorage.setItem('nm-session',token)
+    location.reload()
+   }catch(status){$('#accountInfo').textContent=({403:'가입용 초대 코드를 확인해 주세요.',409:'이미 사용 중인 아이디입니다.',401:'아이디와 비밀번호를 확인해 주세요.',429:'잠시 뒤 다시 시도해 주세요.'})[status]||'입력 형식과 서버 연결을 확인해 주세요.'}
+  }
+  return resume()
+ }
+ $('#shell').inert=true
+ $('#world').disabled=true
+ try{
+  const {owner,rev,at,now,data}=await requestAccount('state')
+  Object.assign(cloud,{rev,at})
+  $('#account summary').textContent=owner+' · 계정과 복구'
+  accountControls()
+  if(rev){
+   savedMessage()
+   resume(saveJSON({...data,at}),now)
+  }else{
+   const guest=localStorage.getItem(saveKey)
+   if(guest&&confirm('이 브라우저의 두 세계와 사진을 새 계정에 복사할까요? 취소하면 새로 시작합니다.'))resume(guest,now)
+   if(!locked&&!cloud.pending)checkpoint()
+  }
+  if(locked)return syncFailure()
+  window.addEventListener('beforeunload',e=>{if(cloud.pending){e.preventDefault();e.returnValue=true}})
+  setInterval(async()=>{
+   if(cloud.blocked||cloud.busy||document.hidden)return
+   const local=cloud.rev
+   try{
+    const {rev:remote}=await requestAccount('history')
+    if(!cloud.busy&&local===cloud.rev&&!cloud.blocked){
+     if(remote>local)syncFailure(409)
+     else savedMessage()
+    }
+   }catch(e){
+    if(cloud.blocked||cloud.busy)return
+    if(e===401)syncFailure(e)
+    else syncMessage('연결 확인 중 · 마지막 저장 '+new Date(cloud.at).toLocaleString('ko-KR'))
+   }
+  },10000)
+ }catch(e){syncFailure(e)}
+}
+
 scenery($('canvas'))
 const icons={
  home:'M1 8h2V6h2V4h2V2h2v2h2v2h2v2h2v2h-2v5H9v-4H7v4H3v-5H1z',
@@ -1614,7 +1752,7 @@ function nextAction(p){
  return entry.text
 }
 $('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
-setInterval(()=>{if(!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
+setInterval(()=>{if(!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
 function releaseDraft(url){
  if(url!==editing?.photo)URL.revokeObjectURL(url)
 }
@@ -1697,16 +1835,19 @@ const saveKey='nothing-much.v1:'+location.pathname
 const storageStatus=$('#storage')
 const slotMs=4*60*60*1000
 let previous=null,locked=false
-function checkpoint(at=Date.now()){
- if(locked)return
+function checkpoint(at=Date.now(),catchUp=false){
+ if(locked||cloud.blocked)return
+ if(cloud.token){
+  cloud.pending={data:JSON.parse(saveJSON(snapshotData())),catchUp}
+  return flushWorld()
+ }
  try{
   if(localStorage.getItem(saveKey)!==previous){
    locked=true
    storageStatus.textContent='다른 탭에서 저장했습니다. 새로고침하면 최신 기록을 불러옵니다. 이 탭은 저장을 멈췄습니다.'
    return
   }
-  const snapshot=JSON.stringify({worlds,active:+!isDemo(),paused,at},
-   (_,value)=>value instanceof Set?[...value]:value)
+  const snapshot=saveJSON({...snapshotData(),at})
   localStorage.setItem(saveKey,snapshot)
   previous=snapshot
   storageStatus.textContent='이 브라우저에 사진과 진행 상황을 저장했습니다.'
@@ -1714,9 +1855,9 @@ function checkpoint(at=Date.now()){
   storageStatus.textContent='저장하지 못했습니다. 브라우저 저장 권한과 남은 공간을 확인해 주세요.'
  }
 }
-function resume(){
+function resume(source,now=Date.now()){
  try{
-  previous=localStorage.getItem(saveKey)
+  previous=source??localStorage.getItem(saveKey)
   if(!previous){
    storageStatus.textContent='사진과 진행 상황은 이 브라우저에 자동 저장됩니다.'
    return
@@ -1732,13 +1873,13 @@ function resume(){
   worlds.splice(0,2,...data.worlds)
   world=worlds[data.active]
   paused=data.paused
-  storageStatus.textContent='이 브라우저에 저장된 기록을 불러왔습니다.'
+  if(!cloud.token)storageStatus.textContent='이 브라우저에 저장된 기록을 불러왔습니다.'
   if(paused||!world.people.length)return
-  const elapsedSlots=Math.floor((Date.now()-data.at)/slotMs)
+  const elapsedSlots=Math.floor((now-data.at)/slotMs)
   if(elapsedSlots<=0)return
   const count=Math.min(540,elapsedSlots)
   advanceSlots(count)
-  checkpoint(data.at+elapsedSlots*slotMs)
+  checkpoint(data.at+elapsedSlots*slotMs,true)
   const message=$('#welcome')
   message.hidden=false
   message.textContent='자리를 비운 사이 '+count*4+'시간 동안 소식 '+count*world.people.length+'건이 생겼습니다.'+
@@ -1748,9 +1889,13 @@ function resume(){
   storageStatus.textContent='저장 기록을 열 수 없어 자동 저장을 중지했습니다.'
  }
 }
-resume()
-$('#font').onchange=applyFont
-renderPage()
-applyFont()
+async function startGame(){
+ if(syncEnabled)await startAccount()
+ else resume()
+ $('#font').onchange=applyFont
+ renderPage()
+ applyFont()
+}
+startGame()
 
 </script></body></html>
