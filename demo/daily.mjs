@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -111,6 +111,30 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seve
   }
   if(next!==589)throw Error('7집 번호 확인')
  }
+ if(eighth!==undefined){
+  if(!scenes[588])throw Error('7집 필요')
+  const texts=new Set(Object.values(scenes).map(e=>e.text??e))
+  let next=589
+  for(const line of eighth.split('\n')){
+   if(!line.startsWith('|')||line.startsWith('| 번호')||line.startsWith('|---'))continue
+   const fields=line.split('|').map(x=>x.trim())
+   const [,id,topic,branch,role,text,follow,delay,after]=fields
+   const offset=(next-589)%12
+   if(fields.length!==10||id!==String(next)||follow!==String(next+1)||
+    topic!==String(369+4*Math.floor((next-589)/12))||scenes[topic]?.when!=='글'||
+    branch!==['자주','한 번','재회'][Math.floor(offset/4)]||role!==(offset%4?'댓글':'글쓴이')||
+    !/^[1-9]\d*$/.test(delay)||+delay>14)throw Error('8집 원고 확인 '+next)
+   for(const sentence of [text,after]){
+    if(!sentence.endsWith('.')||texts.has(sentence)||/[{}]/.test(sentence.replace('{상대} 님','')))
+     throw Error('8집 문장 확인 '+next)
+    texts.add(sentence)
+   }
+   scenes[id]={topic:+topic,branch,role,text}
+   scenes[follow]={topic:+topic,parent:next,delay:+delay,text:after}
+   next+=2
+  }
+  if(next!==829)throw Error('8집 번호 확인')
+ }
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -145,6 +169,41 @@ function withPartner(n,text,name){
  return text.replace(/(로빈|유이|민수)(가|이|과|와)?/,(_,who,particle)=>
   name+(!particle?'':/[와과]/.test(particle)?final?'과':'와':final?'이':'가'))
 }
+// Memories are newest first. Only writing a first reply or actually reading one
+// is contact. A capture or a private recollection cannot break a quiet spell.
+function relationshipScenes(scenes,p,minute,offer){
+ const s=p.life, day=1440, contacts=new Map()
+ for(const m of s.memories){
+  if(m.at>minute)continue
+  if(m.step===4&&m.number>=589&&m.number<=827&&m.number%2){
+   const next=m.number+1
+   if(s.last[next]==null&&minute-m.at>=scenes[next].delay*day)offer(next,m,3)
+  }
+  if(m.step!==0&&m.step!==1)continue
+  if(!contacts.has(m.other))contacts.set(m.other,[])
+  contacts.get(m.other).push(m)
+ }
+ for(const list of contacts.values()){
+  const latest=list[0], elapsed=minute-latest.at
+  function open(source,offset,weight){
+   if(!source||source.topic<369||source.topic>445)return
+   // Twelve IDs per post, four per branch. Each role has two consecutive IDs.
+   const n=589+12*((source.topic-369)/4)+offset+2*source.step
+   if(s.last[n]!=null||n===597&&s.last[469]==null)return
+   offer(n,source,weight)
+  }
+  if(list.length===1&&elapsed>=30*day)open(latest,4,4)
+  if(elapsed<7*day&&list.length>=3&&latest.at-list[2].at<=14*day)open(list[2],0,4)
+  // Several replies can be read together. Use the first read after the gap.
+  for(let i=0;i+1<list.length&&minute-list[i].at<day;i++){
+   const read=list[i], prior=list[i+1]
+   if(read.step===0&&read.at-prior.at>=30*day){
+    const old=list.slice(i+1).find(m=>m.topic>=369&&(m.topic!==369||m.step||s.last[469]!=null))
+    open(old,8,14)
+   }
+  }
+ }
+}
 // Inputs such as weather, trips and old possessions are supplied by the world.
 // A missing fact never grants a special event.
 export function candidates(scenes,p,people,c){
@@ -155,12 +214,24 @@ export function candidates(scenes,p,people,c){
  const city=p.home.split(/[,，]/)[0].trim(), job=p.job
  const visit=weightFor(p.visit), write=visit*weightFor(p.write)
  const options=[]
- function add(n,allowed,weight=1,q){
+ function add(n,allowed,weight=1,q,source){
   if(!allowed||!weight||had(n)&&(once.has(n)||age(n)<(daysBetween[n]??0)))return
   const number=sceneId(n)
   const text=n>100?scenes[number].text:withPartner(n,scenes[number],q?.name)
-  options.push({number,text:text.replace('{상대}',()=>q?.name),other:q?.id,media:scenes[number].media,weight:weight*(had(n)?1:2)})
+  const option={number,text:text.replace('{상대}',()=>q?.name),other:q?.id,media:scenes[number].media,weight:weight*(had(n)?1:2)}
+  if(source)option.source={topic:source.topic,index:source.index}
+  options.push(option)
  }
+ if(scenes[589])relationshipScenes(scenes,p,c.minute,(n,m,weight)=>{
+  const q=people.find(x=>x.id===m.other)
+  if(!q||p===q||scenes[n].topic!==m.topic)return
+  const role=scenes[scenes[n].parent??n].role
+  const author=role==='글쓴이'?p:q
+  const reader=author===p?q:p
+  const note=author.life.notes[m.topic]
+  if(note?.first!==reader.id||note.index!==m.index||!note.readers.has(reader.id)||author===p&&!note.read)return
+  add(n,true,weight,q,m)
+ })
  for(const n of [1,2,3,4,5,9])add(n,morning)
  add(6,night);add(7,night);add(8,morning&&c.weekend);add(10,h>=4&&h<7)
  for(const group of c.activities??[])for(const n of activities[group])add(n,true)
@@ -296,6 +367,11 @@ export function applyScene(event,p,people,c){
   const post=q.life.posts[n-20]
   post.reply=p.id
   recordContact(p,q.id,n-20,1,c.minute,post.index)
+ }
+ if(n>=589&&n<=828){
+  const {topic,index}=event.source
+  recordContact(p,q.id,topic,4,c.minute,index)
+  s.memories[0].number=n
  }
  if(n>=569&&n<=588){
   const topic=369+4*(n-569)
