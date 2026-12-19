@@ -42,6 +42,7 @@ function run(count,seed=706,book=scenes,days=30,mode=""){
    if(last.has(e.number))gaps.push(minute-last.get(e.number))
    last.set(e.number,minute)
    applyScene(e,p,people,c)
+   if(book[e.number].when==='글'&&p.life.notes[e.number])p.life.notes[e.number].index=log.length
    log.unshift(e)
   }
   fresh.push(last.size-before)
@@ -56,8 +57,8 @@ function run(count,seed=706,book=scenes,days=30,mode=""){
  assert.equal(people.flatMap(p=>p.life.memories).filter(m=>m.step===1&&m.topic>=369).length,replies)
  const counts=people.map(p=>p.life.memories.filter(m=>m.step===1&&m.topic>=369).length)
  const shares=counts.map(n=>100*n/(replies||1))
- const later=people.flatMap(p=>p.life.memories.filter(m=>m.number>=569)).length
- return {shares,later,edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
+ const later=people.flatMap(p=>p.life.memories.filter(m=>m.number>=569&&m.number<=588)).length
+ return {eligible,seen:new Set(last.keys()),people,shares,later,edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
   recalls:notes.filter(n=>n.recalled!=null).length,count,total:log.length,kinds:last.size,missing,skipped,fresh,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
 }
@@ -185,6 +186,33 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--pairs')){
+ const book=parseScenes(...Array.from({length:7},(_,i)=>read('daily-events-00'+(i+1)+'.md')))
+ const gaps=[],counts=[]
+ for(let seed=706;seed<=715;seed++){
+  const {people,replies}=run(5,seed,book,90)
+  const times=new Map()
+  for(const p of people)for(const m of p.life.memories){
+   if(m.step!==1||m.topic<369)continue
+   const key=[p.id,m.other].sort().join('-')
+   if(!times.has(key))times.set(key,[])
+   times.get(key).push(m.at)
+  }
+  assert.equal([...times.values()].flat().length,replies)
+  counts.push(...Array(10-times.size).fill(0))
+  for(const list of times.values()){
+   counts.push(list.length)
+   list.sort((a,b)=>a-b)
+   for(let i=1;i<list.length;i++)gaps.push((list[i]-list[i-1])/1440)
+  }
+ }
+ gaps.sort((a,b)=>a-b)
+ const mid=Math.floor(gaps.length/2)
+ console.log({pairs:counts.length,none:counts.filter(n=>!n).length,once:counts.filter(n=>n===1).length,
+  twice:counts.filter(n=>n===2).length,frequent:counts.filter(n=>n>=3).length,
+  intervals:gaps.length,median:(gaps[mid]+gaps[gaps.length-1-mid])/2,over30:gaps.filter(n=>n>=30).length})
+ process.exit(0)
+}
 if(process.argv.includes('--social')){
  const books=Array.from({length:process.argv.includes('--six')?6:7},(_,i)=>read('daily-events-00'+(i+1)+'.md'))
  const book=parseScenes(...books)
@@ -207,7 +235,8 @@ if(process.argv.includes('--90')){
  const sixth=read('daily-events-006.md')
  const six=parseScenes(...volumes,sixth)
  const seventh=read('daily-events-007.md')
- const full=parseScenes(...volumes,sixth,seventh)
+ const seven=parseScenes(...volumes,sixth,seventh)
+ const full=parseScenes(...volumes,sixth,seventh,read('daily-events-008.md'))
  assert.throws(()=>parseScenes(...volumes,sixth,seventh.replace('| 569 | 369','| 569 | 373')))
  for(let n=569;n<=588;n++){
   const {topic,delay}=full[n]
@@ -283,20 +312,31 @@ if(process.argv.includes('--90')){
   assert(!find(p))
  }
  verifyFourth(full)
- console.log('# 90일 가속 실험 · 생활 소식 4~7집 전후\n')
+ console.log('# 90일 가속 실험 · 생활 소식 4~8집 전후\n')
  console.log('시드 706~715로 각 조건을 실행한 10회 평균입니다. 한 사람당 하루 6건을 추첨했습니다. 발견은 세계 전체에서 처음 나온 원고 번호로 셉니다. 직전 10건과 번호가 겹친 경우는 모든 실행에서 0건입니다.\n')
  console.log('| 인물 | 원고 | 총 소식 | 1~30일 첫 발견 | 31~60일 | 61~90일 | 마지막 7일 | 새 발견 없는 날 |\n|---|---|---|---|---|---|---|---|')
- const rows=[]
- for(const count of [1,2,5])for(const book of [scenes,before,previous,six,full]){
+ const rows=[],paths=[]
+ for(const count of [1,2,5])for(const book of [scenes,before,previous,six,seven,full]){
   const samples=Array.from({length:10},(_,i)=>run(count,706+i,book,90))
   const mean=f=>(samples.reduce((a,r)=>a+f(r),0)/10).toFixed(1)
   const period=(a,b)=>mean(r=>r.fresh.slice(a,b).reduce((a,b)=>a+b,0))
   console.log('| '+[count,Object.keys(book).length,count*540,period(0,30),period(30,60),period(60,90),period(83,90),mean(r=>r.fresh.filter(x=>!x).length)].join(' | ')+' |')
+  if(book===full){
+   const match=(id,branch)=>+id>=589&&full[full[id].parent??id].branch===branch
+   for(const branch of ['자주','한 번','재회']){
+    const kinds=key=>mean(r=>[...r[key]].filter(id=>match(id,branch)).length)
+    const hits=parity=>mean(r=>r.people.flatMap(p=>p.life.memories.filter(m=>match(m.number,branch)&&m.number%2===parity)).length)
+    paths.push('| '+[count,branch,kinds('eligible'),kinds('seen'),hits(1),hits(0)].join(' | ')+' |')
+   }
+  }
   if(book===full)rows.push('| '+[count,...['posts','replies','saves','recalls','edges'].map(k=>mean(r=>r[k]))].join(' | ')+' |')
  }
- console.log('\n## 7집까지 적용한 세계의 4집 게시판 사건\n\n| 인물 | 글 | 첫 댓글 | 캡처 | 회상 | 교류한 인물 쌍 |\n|---|---|---|---|---|---|')
+ console.log('\n## 8집까지 적용한 세계의 4집 게시판 사건\n\n| 인물 | 글 | 첫 댓글 | 캡처 | 회상 | 교류한 인물 쌍 |\n|---|---|---|---|---|---|')
  console.log(rows.join('\n'))
- console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4~7집 조건에서 관심사는 차례로 생활, 음식, 문화, 여행, 자연입니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
+ console.log('\n## 8집 관계 소식\n\n후보와 발견은 세계별 고유 번호 수입니다. 발생 횟수는 다른 사람의 같은 행동도 각각 셉니다.\n')
+ console.log('| 인물 | 갈래 | 후보 종류 | 발견 종류 | 첫 장면 발생 | 다음 행동 발생 |\n|---|---|---|---|---|---|')
+ console.log(paths.join('\n'))
+ console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4~8집 조건에서 관심사는 차례로 생활, 음식, 문화, 여행, 자연입니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
  process.exit(0)
 }
 const runs=[run(1),run(5)]

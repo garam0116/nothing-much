@@ -175,6 +175,27 @@ assert.match(await p.innerText('#page'),/우산 가게에서 방울을 흔들어
 await p.locator("summary").filter({hasText:"그 사이의 기억"}).first().click()
 assert.match(await p.innerText('#page'),/가방 지퍼에 달던 걸/)
 assert.match(await p.innerText('#page'),/뒤집어서 구우면 둘 다 가운데예요/)
+// Read a new reply after a month. The private memory points to the older bread thread.
+await p.evaluate(()=>{
+ const [writer,reader]=world.people
+ const c={minute:world.tick,hour:10,read:true,random:()=>0}
+ function run(actor,n){
+  const e=candidates(dailyScenes,actor,world.people,c).find(e=>+e.number===n)
+  applyScene(e,actor,world.people,c)
+  publish(actor,e)
+ }
+ run(reader,377)
+ prepare(writer,world.people,c)
+ run(writer,378)
+ prepare(reader,world.people,c)
+ run(reader,611)
+ go('person/'+reader.id,true)
+})
+assert.match(await p.innerText('#page'),/토스터 시간을 먼저 줄였습니다/)
+await check()
+await p.locator('article p').filter({hasText:'토스터 시간을 먼저 줄였습니다'}).locator('.back').click()
+assert.match(await p.innerText('#page'),/식빵 양 끝만 남았어요/)
+assert.doesNotMatch(await p.innerText('#page'),/토스터 시간을 먼저 줄였습니다/)
 await check()
 assert.deepEqual(errors,[])
 console.log(width,'OK')
