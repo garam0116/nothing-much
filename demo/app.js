@@ -146,7 +146,7 @@ function relationships(p){
   const line=m=>{
    const i=m.index
    const [,title,,comments]=world.threads[i]
-   const detail=m.step===4?dailyScenes[m.number].text:m.step===3?dailyScenes[m.topic+3].text:['첫 댓글을 읽었습니다.','첫 댓글을 썼습니다.','댓글을 캡처했습니다.'][m.step]
+   const detail=m.step===4?esc(dailyScenes[m.number].text.replace('{상대}',()=>person(m.other).name)):m.step===3?dailyScenes[m.topic+3].text:['첫 댓글을 읽었습니다.','첫 댓글을 썼습니다.','댓글을 캡처했습니다.'][m.step]
    return '<p>'+stamp(m.at,p.id)+' '+link('post/'+i,esc(title),'back')+' · '+detail+
     (m.step>=3?'':'<br>“'+esc(comments[0][1])+'”')+'</p>'
   }
@@ -280,7 +280,8 @@ function publish(p,entry){
     p.life.notes[n].index=world.threads.push([p.id,title,body,[],world.tick])-1
    }else if(when==='댓글'){
     const i=person(entry.other).life.notes[n-1].index
-    world.threads[i][3].push([p.id,body,world.tick])
+    const reply=p.favorite===topicOf(n-1)?dailyScenes[n].interestReply:body
+    world.threads[i][3].push([p.id,reply??body,world.tick])
    }
    return
   }

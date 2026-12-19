@@ -12,7 +12,7 @@ const part=(a,b)=>{
 const base=part('<!-- Copyright','</style>')
 const font=part('@font-face{font-family:Galmuri;', '\n')
 const data=font.match(/base64,([a-zA-Z0-9+/=]+)/)[1]
-const daily=parseScenes(read('../daily-events-001.md'),read('../daily-events-002.md'),read('../daily-events-003.md'),read('../daily-events-004.md'),read('../daily-events-005.md'))
+const daily=parseScenes(read('../daily-events-001.md'),read('../daily-events-002.md'),read('../daily-events-003.md'),read('../daily-events-004.md'),read('../daily-events-005.md'),read('../daily-events-006.md'),read('../daily-events-007.md'))
 const engine=read('daily.mjs').replace(/^import .*$/m,'').replace(/^export /gm,'')
 const html=read('index.html.in')
  .replace('<!-- base -->',()=>base.replace(font,'')+'</style>')

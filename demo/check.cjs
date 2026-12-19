@@ -153,6 +153,29 @@ await p.evaluate(()=>{
 assert.match(await p.innerText('.attachment'),/녹음/)
 assert.match(await p.innerText('#page'),/중간에 한 번 딱 맞았다가/)
 await check()
+await p.evaluate(()=>{
+ const [writer,reader]=world.people
+ reader.favorite='생활'
+ const c={minute:++world.tick,hour:10,read:true,random:()=>0}
+ function run(actor,n){
+  const e=candidates(dailyScenes,actor,world.people,c).find(e=>+e.number===n)
+  applyScene(e,actor,world.people,c)
+  publish(actor,e)
+ }
+ for(const topic of [369,373]){
+  run(writer,topic)
+  prepare(reader,world.people,c)
+  run(reader,topic+1)
+ }
+ c.minute=world.tick+=30*1440
+ run(reader,569)
+ go('person/'+reader.id,true)
+})
+assert.match(await p.innerText('#page'),/우산 가게에서 방울을 흔들어 보고/)
+await p.locator("summary").filter({hasText:"그 사이의 기억"}).first().click()
+assert.match(await p.innerText('#page'),/가방 지퍼에 달던 걸/)
+assert.match(await p.innerText('#page'),/뒤집어서 구우면 둘 다 가운데예요/)
+await check()
 assert.deepEqual(errors,[])
 console.log(width,'OK')
 await p.close()

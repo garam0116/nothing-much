@@ -18,14 +18,16 @@ function setup(count){
 function seeded(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
-function run(count,seed=706,book=scenes,days=30){
+function run(count,seed=706,book=scenes,days=30,mode=""){
  const random=seeded(seed),people=setup(count),log=[],eligible=new Set(),last=new Map()
  if(book[369])people.forEach((p,i)=>p.favorite=['생활','음식','문화','여행','자연'][i])
+ if(mode==='같은 관심사')people.forEach(p=>p.favorite='생활')
+ const order=mode==='역순'?[...people].reverse():people
  const gaps=[],fresh=[],dupes=[]
  for(let day=0;day<days;day++){
   const before=last.size
-  for(let slot=0;slot<6;slot++)for(const p of people){
-   const minute=day*1440+slot*240+p.id
+  for(let slot=0;slot<6;slot++)for(const p of order){
+   const minute=day*1440+slot*240+order.indexOf(p)
    const c=context(p,minute,random)
    prepare(p,people,c)
    const choices=candidates(book,p,people,c)
@@ -52,7 +54,10 @@ function run(count,seed=706,book=scenes,days=30){
  const edges=new Set(people.flatMap(p=>p.life.memories.filter(m=>m.topic>=369).map(m=>[p.id,m.other].sort().join('-'))))
  const replies=notes.filter(n=>n.first!=null).length
  assert.equal(people.flatMap(p=>p.life.memories).filter(m=>m.step===1&&m.topic>=369).length,replies)
- return {edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
+ const counts=people.map(p=>p.life.memories.filter(m=>m.step===1&&m.topic>=369).length)
+ const shares=counts.map(n=>100*n/(replies||1))
+ const later=people.flatMap(p=>p.life.memories.filter(m=>m.number>=569)).length
+ return {shares,later,edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
   recalls:notes.filter(n=>n.recalled!=null).length,count,total:log.length,kinds:last.size,missing,skipped,fresh,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
 }
@@ -180,43 +185,118 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--social')){
+ const books=Array.from({length:process.argv.includes('--six')?6:7},(_,i)=>read('daily-events-00'+(i+1)+'.md'))
+ const book=parseScenes(...books)
+ console.log('# '+books.length+'집 · 첫 댓글 분포\n')
+ console.log('5명, 90일, 시드 706~715의 10회 평균입니다. 4집 글의 첫 댓글을 쓴 사람별 비율과 매회 가장 많이 쓴 사람의 비율을 표시합니다. 역순은 인물 처리 순서만 뒤집고, 같은 관심사는 모두 생활로 맞췄습니다.\n')
+ console.log('| 조건 | 하늘 % | 봄 % | 나래 % | 이안 % | 샘 % | 최대 % | 첫 댓글 수 | 교류 쌍 | 7집 후일담 수 |')
+ console.log('|---|---|---|---|---|---|---|---|---|---|')
+ for(const mode of ['기본','역순','같은 관심사']){
+  const rows=Array.from({length:10},(_,i)=>run(5,706+i,book,90,mode))
+  const mean=f=>(rows.reduce((a,r)=>a+f(r),0)/rows.length).toFixed(1)
+  console.log('| '+[mode,...cast.map((_,i)=>mean(r=>r.shares[i])),mean(r=>Math.max(...r.shares)),mean(r=>r.replies),mean(r=>r.edges),mean(r=>r.later)].join(' | ')+' |')
+ }
+ process.exit(0)
+}
 if(process.argv.includes('--90')){
  const fourth=read('daily-events-004.md')
  const before=parseScenes(original,second,third,fourth)
- const full=parseScenes(original,second,third,fourth,read('daily-events-005.md'))
- for(let n=449;n<=488;n++){
+ const volumes=[original,second,third,fourth,read('daily-events-005.md')]
+ const previous=parseScenes(...volumes)
+ const sixth=read('daily-events-006.md')
+ const six=parseScenes(...volumes,sixth)
+ const seventh=read('daily-events-007.md')
+ const full=parseScenes(...volumes,sixth,seventh)
+ assert.throws(()=>parseScenes(...volumes,sixth,seventh.replace('| 569 | 369','| 569 | 373')))
+ for(let n=569;n<=588;n++){
+  const {topic,delay}=full[n]
+  const people=setup(3),[a,b,d]=people
+  const c={minute:10,hour:10,read:true,random:()=>0}
+  const find=(p,num,other)=>candidates(full,p,people,c).find(e=>+e.number===num&&e.other===other?.id)
+  const fire=(p,num,other)=>applyScene(find(p,num,other),p,people,c)
+  fire(a,topic)
+  a.life.notes[topic].index=7
+  prepare(b,people,c)
+  fire(b,topic+1,a)
+  c.minute+=delay*1440
+  assert(!find(b,n,a))
+  fire(d,topic)
+  prepare(b,people,c)
+  fire(b,topic+1,d)
+  assert(!find(b,n,a))
+  fire(b,topic)
+  prepare(a,people,c)
+  fire(a,topic+1,b)
+  assert(!find(b,n,a))
+  prepare(b,people,c)
+  c.minute--
+  assert(!find(b,n,a))
+  c.minute++
+  assert(!find(b,n,d)&&!find(a,n,b))
+  assert(find(b,n,a).text.includes(a.name))
+  fire(b,n,a)
+  assert.equal(b.life.memories[0].index,7)
+  assert.equal(b.life.memories[0].number,n)
+  assert(!a.life.memories.some(m=>m.number===n))
+  assert(!find(b,n,a))
+ }
+ for(const invalid of ['| 250 | 35 |','| 252 | 29 |','| 252 | 61 |'])
+  assert.throws(()=>parseScenes(...volumes,sixth.replace('| 252 | 35 |',invalid)))
+ for(let n=529;n<=567;n+=2){
+  const people=setup(2),[p,q]=people
+  const c={minute:0,activities:['housework','kitchen']}
+  function find(actor,id){
+   c.hour=full[id].when==='밤'?22:9
+   return candidates(full,actor,people,c).find(e=>+e.number===id)
+  }
+  assert(!find(p,n+1))
+  applyScene(find(p,n),p,people,c)
+  c.minute=full[n+1].delay*1440-1
+  assert(!find(p,n+1))
+  c.minute++
+  assert(!find(q,n+1))
+  assert(!find(p,n))
+  applyScene(find(p,n+1),p,people,c)
+  c.minute=Math.max(7,full[n+1].delay)*1440+1
+  assert(!find(p,n+1))
+  applyScene(find(p,n),p,people,c)
+  c.minute*=2
+  assert(find(p,n+1))
+ }
+ for(let n=449;n<=528;n++){
   const people=setup(3),[p,q,d]=people
   const {parent,delay}=full[n]
   const c={hour:10,minute:0}
   const find=actor=>candidates(full,actor,people,c).find(e=>+e.number===n)
   assert(!find(p))
-  if(n>=469)p.life.notes[parent-3]={first:q.id,saved:0}
-  applyScene({number:parent,other:n>=469?q.id:undefined},p,people,c)
+  if(n>=469&&n<=488)p.life.notes[parent-3]={first:q.id,saved:0}
+  applyScene({number:parent,other:n>=469&&n<=488?q.id:undefined},p,people,c)
   c.minute=delay*1440-1
   assert(!find(p))
   c.minute++
   assert(!find(d))
   const e=find(p)
   assert(e)
-  if(n>=469)assert.equal(e.other,q.id)
+  if(n>=469&&n<=488)assert.equal(e.other,q.id)
   applyScene(e,p,people,c)
   assert(!find(p))
  }
  verifyFourth(full)
- console.log('# 90일 가속 실험 · 생활 소식 4·5집 전후\n')
+ console.log('# 90일 가속 실험 · 생활 소식 4~7집 전후\n')
  console.log('시드 706~715로 각 조건을 실행한 10회 평균입니다. 한 사람당 하루 6건을 추첨했습니다. 발견은 세계 전체에서 처음 나온 원고 번호로 셉니다. 직전 10건과 번호가 겹친 경우는 모든 실행에서 0건입니다.\n')
  console.log('| 인물 | 원고 | 총 소식 | 1~30일 첫 발견 | 31~60일 | 61~90일 | 마지막 7일 | 새 발견 없는 날 |\n|---|---|---|---|---|---|---|---|')
  const rows=[]
- for(const count of [1,2,5])for(const book of [scenes,before,full]){
+ for(const count of [1,2,5])for(const book of [scenes,before,previous,six,full]){
   const samples=Array.from({length:10},(_,i)=>run(count,706+i,book,90))
   const mean=f=>(samples.reduce((a,r)=>a+f(r),0)/10).toFixed(1)
   const period=(a,b)=>mean(r=>r.fresh.slice(a,b).reduce((a,b)=>a+b,0))
   console.log('| '+[count,Object.keys(book).length,count*540,period(0,30),period(30,60),period(60,90),period(83,90),mean(r=>r.fresh.filter(x=>!x).length)].join(' | ')+' |')
   if(book===full)rows.push('| '+[count,...['posts','replies','saves','recalls','edges'].map(k=>mean(r=>r[k]))].join(' | ')+' |')
  }
- console.log('\n## 4집 게시판 사건\n\n| 인물 | 글 | 첫 댓글 | 캡처 | 회상 | 교류한 인물 쌍 |\n|---|---|---|---|---|---|')
+ console.log('\n## 7집까지 적용한 세계의 4집 게시판 사건\n\n| 인물 | 글 | 첫 댓글 | 캡처 | 회상 | 교류한 인물 쌍 |\n|---|---|---|---|---|---|')
  console.log(rows.join('\n'))
- console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4·5집 조건에서 관심사는 차례로 생활, 음식, 문화, 여행, 자연입니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
+ console.log('\n두 사람은 도쿄에 사는 회사원과 서점 직원입니다. 다섯 명은 런던, 서울, 뉴욕 거주자를 포함합니다. 1명은 도쿄 회사원입니다. 시험용 기타 재고와 자산을 주었고 데모의 고정 장면과 번호 없는 문장은 제외했습니다. 4~7집 조건에서 관심사는 차례로 생활, 음식, 문화, 여행, 자연입니다. 4집은 한 사람당 각 주제에 한 번만 글을 씁니다. 기본 성향에서 처음 읽은 댓글을 간직할 확률은 35%, 교류 이력이 있으면 50%로 시험했습니다. 첫 댓글을 쓰면 한 쌍으로 세며 방향은 구분하지 않습니다. 수치는 실제 이용 통계가 아닙니다.\n\n재현 명령은 `node demo/simulate.mjs --90`입니다.')
  process.exit(0)
 }
 const runs=[run(1),run(5)]

@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -73,6 +73,43 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth){
    texts.add(text)
   }
   if(next!==489)throw Error('5집 번호 확인')
+ }
+ if(sixth!==undefined){
+  if(!scenes[488])throw Error('5집 필요')
+  const texts=new Set(Object.values(scenes).map(e=>e.text??e))
+  const used=new Set(Object.values(scenes).map(e=>e.parent))
+  let next=489
+  for(const line of sixth.split('\n')){
+   const [,id,when,parent,delay,text]=line.split('|').map(x=>x.trim())
+   if(!/^\d+$/.test(id))continue
+   const n=+id, long=n<=528
+   const valid=long
+    ? when==='장기'&&+parent>=250&&+parent<=368&&+parent%2===0&&!used.has(+parent)&&+delay>=30&&+delay<=60
+    : ['아침','밤','부엌','집','외출'].includes(when)&&(n%2?parent==='-'&&delay==='-':+parent===n-1&&+delay>=1)
+   if(id!==String(next++)||!valid||parent!=='-'&&(!scenes[parent]||!/^\d+$/.test(delay))||
+    !text?.endsWith('.')||texts.has(text)||text.includes('{'))throw Error('6집 원고 확인 '+id)
+   scenes[n]={when,parent:+parent||null,delay:+delay||0,text}
+   used.add(+parent)
+   texts.add(text)
+  }
+  if(next!==569)throw Error('6집 번호 확인')
+ }
+ if(seventh!==undefined){
+  if(!scenes[568])throw Error('6집 필요')
+  let next=569
+  const texts=new Set(Object.values(scenes).flatMap(e=>[e.text??e,e.body]))
+  for(const line of seventh.split('\n')){
+   const [,id,topic,delay,reply,text]=line.split('|').map(x=>x.trim())
+   if(!/^\d+$/.test(id))continue
+   if(id!==String(next++)||topic!==String(369+4*(+id-569))||scenes[topic]?.when!=='글'||
+    !/^\d+$/.test(delay)||+delay<30||+delay>60||!/[.?]$/.test(reply)||texts.has(reply)||
+    !text?.includes('{상대} 님')||!text.endsWith('.')||texts.has(text))throw Error('7집 원고 확인 '+id)
+   scenes[id]={topic:+topic,delay:+delay,text}
+   scenes[+topic+1].interestReply=reply
+   texts.add(reply)
+   texts.add(text)
+  }
+  if(next!==589)throw Error('7집 번호 확인')
  }
  return scenes
 }
@@ -153,10 +190,10 @@ export function candidates(scenes,p,people,c){
  add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
  add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
  add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
- if(scenes[449])for(let n=449;n<=488;n++){
+ if(scenes[449])for(let n=449;n<=(scenes[489]?528:488);n++){
   const {parent,delay}=scenes[n]
   if(had(n)||s.firstDay[parent]==null||day-s.firstDay[parent]<delay)continue
-  if(n<469)add(n,true,4)
+  if(n<469||n>=489)add(n,true,4)
   else {
    const note=s.notes[parent-3]
    const other=people.find(q=>q.id===note?.first)
@@ -180,6 +217,14 @@ export function candidates(scenes,p,people,c){
   const reverse=t.paired[p.id]||{}
   const together=same&&c.withPerson===q.id
   const known=together&&(pair.met||reverse.met)
+  // A reply belongs to one author's post. Other copies of the topic have their own clocks.
+  if(scenes[569]&&(pair.replies||0)+(pair.received||0)>=2){
+   for(const [topic,note] of Object.entries(t.notes)){
+    if(note.first!==p.id||!note.readers.has(p.id)||note.replyAt==null)continue
+    const n=569+(+topic-369)/4
+    if(!had(n)&&c.minute-note.replyAt>=scenes[n].delay*1440)add(n,true,4,q)
+   }
+  }
   if(visit&&scenes[369])for(const [topic,note] of Object.entries(t.notes)){
    const familiar=1+affinity(pair)/10
    add(+topic+1,note.first==null&&note.willing.has(p.id),visit*weightFor(p.reply)*familiar*4,q)
@@ -218,8 +263,10 @@ export function candidates(scenes,p,people,c){
   const active={아침:morning,외출:out,집:c.activities?.includes('housework'),부엌:c.activities?.includes('kitchen'),밤:night}
   // Keep each setup until its owner sees the follow-up. A new cycle needs a fresh setup.
   const pending=new Set()
-  for(let n=101;n<=(scenes[249]?368:scenes[149]?208:148);n++){
-   if(n>=209&&n<=248)continue
+  const ranges=[[101,scenes[149]?208:148]]
+  if(scenes[249])ranges.push([249,368])
+  if(scenes[529])ranges.push([529,568])
+  for(const [start,end] of ranges)for(let n=start;n<=end;n++){
    const {when,parent,delay}=scenes[sceneId(n)]
    if(parent){
     if(!had(parent)||had(n)&&s.last[n]>=s.last[parent])continue
@@ -250,7 +297,12 @@ export function applyScene(event,p,people,c){
   post.reply=p.id
   recordContact(p,q.id,n-20,1,c.minute,post.index)
  }
- if(n>=469){
+ if(n>=569&&n<=588){
+  const topic=369+4*(n-569)
+  recordContact(p,q.id,topic,4,c.minute,q.life.notes[topic].index)
+  s.memories[0].number=n
+ }
+ if(n>=469&&n<=488){
   const topic=369+4*(n-469)
   recordContact(p,q.id,topic,4,c.minute,s.notes[topic].index)
   s.memories[0].number=n
