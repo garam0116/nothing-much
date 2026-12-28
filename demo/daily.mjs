@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh,twelfth,thirteenth){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -135,25 +135,28 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seve
   }
   if(next!==829)throw Error('8집 번호 확인')
  }
- if(ninth!==undefined){
-  if(!scenes[828])throw Error('8집 필요')
+ function personal(volume,draft,start,sources,size){
+  if(draft===undefined)return
+  if(!scenes[start-1])throw Error((volume-1)+'집 필요')
   const texts=new Set(Object.values(scenes).map(s=>s.text))
-  const sources=[266,280,310,312,495,497,505,507]
-  let next=829
-  for(const line of ninth.split('\n')){
+  let next=start
+  for(const line of draft.split('\n')){
    if(!/^\|\s*\d/.test(line))continue
-   const [,id,parent,delay,text,end]=line.split('|').map(x=>x.trim())
-   const expected=next%2?sources[(next-829)/2]:next-1
-   if(id!==String(next)||parent!==String(expected)||!scenes[parent]||end!==''||
+   const fields=line.split('|').map(x=>x.trim())
+   const [,id,parent,delay,text,end]=fields
+   const offset=next-start
+   const expected=offset%size?next-1:sources[offset/size]
+   if(fields.length!==6||id!==String(next)||parent!==String(expected)||!scenes[parent]||end!==''||
     !/^[1-9]\d?$/.test(delay)||!text?.endsWith('.')||texts.has(text)||/[{}]/.test(text))
-    throw Error('9집 원고 확인 '+next)
+    throw Error(volume+'집 원고 확인 '+next)
    scenes[id]={parent:+parent,delay:+delay,text}
    texts.add(text)
    next++
   }
-  if(next!==845)throw Error('9집 번호 확인')
+  if(next!==start+size*sources.length)throw Error(volume+'집 번호 확인')
  }
- for(const [volume,source,start,branch] of [[10,tenth,845,'한 번'],[11,eleventh,885,'자주']]){
+ personal(9,ninth,829,[266,280,310,312,495,497,505,507],2)
+ for(const [volume,source,start,branch] of [[10,tenth,845,'한 번'],[11,eleventh,885,'자주'],[12,twelfth,925,'재회']]){
   if(source===undefined)continue
   if(!scenes[start-1])throw Error((volume-1)+'집 필요')
   const texts=new Set(Object.values(scenes).map(s=>s.text))
@@ -173,6 +176,7 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seve
   }
   if(topic!==229)throw Error(volume+'집 번호 확인')
  }
+ personal(13,thirteenth,965,[830,832,834,836,838,840,842,844],4)
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -226,8 +230,8 @@ function relationshipScenes(scenes,p,minute,offer){
   function open(source,offset,weight){
    if(!source)return
    if(source.topic>=209&&source.topic<=228){
-    const start=offset===0?885:offset===4?845:null
-    if(!start||!scenes[start])return
+    const start=offset===0?885:offset===4?845:925
+    if(!scenes[start])return
     const n=start+2*(source.topic-209)+source.step
     if(s.last[n]==null)offer(n,source,weight)
     return
@@ -244,7 +248,8 @@ function relationshipScenes(scenes,p,minute,offer){
   for(let i=0;i+1<list.length&&minute-list[i].at<day;i++){
    const read=list[i], prior=list[i+1]
    if(read.step===0&&read.at-prior.at>=30*day){
-    const old=list.slice(i+1).find(m=>m.topic>=369&&(m.topic!==369||m.step||s.last[469]!=null))
+    const third=scenes[925]&&prior.topic>=209&&prior.topic<=228
+    const old=third?prior:list.slice(i+1).find(m=>m.topic>=369&&(m.topic!==369||m.step||s.last[469]!=null))
     open(old,8,14)
    }
   }
@@ -314,11 +319,16 @@ export function candidates(scenes,p,people,c){
  add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
  add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
  add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
- if(scenes[829])for(let n=829;n<=844;n++){
-  const {parent,delay}=scenes[n]
-  const first=s.firstDay[parent]
-  add(n,!had(n)&&first!=null&&day>=first+delay,4)
+ function personalScenes(start,end){
+  if(!scenes[start])return
+  for(let n=start;n<=end;n++){
+   const {parent,delay}=scenes[n]
+   const first=s.firstDay[parent]
+   add(n,!had(n)&&first!=null&&day>=first+delay,4)
+  }
  }
+ personalScenes(829,844)
+ personalScenes(965,996)
  if(scenes[449])for(let n=449;n<=(scenes[489]?528:488);n++){
   const {parent,delay}=scenes[n]
   if(had(n)||s.firstDay[parent]==null||day-s.firstDay[parent]<delay)continue
@@ -426,7 +436,7 @@ export function applyScene(event,p,people,c){
   post.reply=p.id
   recordContact(p,q.id,n-20,1,c.minute,post.index)
  }
- if((n>=589&&n<=828)||(n>=845&&n<=924)){
+ if((n>=589&&n<=828)||(n>=845&&n<=964)){
   const {topic,index}=event.source
   recordContact(p,q.id,topic,4,c.minute,index)
   s.memories[0].number=n
