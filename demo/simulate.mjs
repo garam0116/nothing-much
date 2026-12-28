@@ -189,6 +189,66 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--years')){
+ const limit=process.argv.includes('--twelve')?12:13
+ const book=parseScenes(...Array.from({length:limit},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ console.log('# 5년 동안 처음 본 생활 소식\n')
+ console.log(limit+'집까지 적용하고 인원별로 시드 706 한 세계를 1,825일씩 진행했습니다. 인물마다 하루 여섯 번 추첨합니다. 이름이나 말투가 달라도 같은 번호는 세계 전체에서 한 번만 셉니다. 시제품에 없는 자산과 재고도 제공한 실험이며 평균이나 보장 수치가 아닙니다.\n')
+ console.log('| 인원 | 연차 | 새 번호 | 누적 | 첫 발견이 있던 날 | 연내 최장 공백(일) |\n|---|---|---|---|---|---|')
+ for(const count of [1,2,5]){
+  const {fresh,kinds}=run(count,706,book,365*5)
+  let total=0
+  for(let year=1;year<=5;year++){
+   const days=fresh.slice((year-1)*365,year*365)
+   const found=days.reduce((sum,n)=>sum+n,0)
+   total+=found
+   let gap=0,longest=0
+   for(const n of days){
+    gap=n?0:gap+1
+    longest=Math.max(longest,gap)
+   }
+   console.log('| '+[count,year,found,total,days.filter(Boolean).length,longest].join(' | ')+' |')
+  }
+  assert.equal(total,kinds)
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --years'+(limit===12?' --twelve':'')+'`입니다.')
+ process.exit(0)
+}
+if(process.argv.includes('--reunion')){
+ const volumes=Array.from({length:12},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md'))
+ console.log('# 3집 글을 마지막으로 한동안 만나지 못한 두 사람\n')
+ console.log('시드 706~735마다 두 사람의 90일을 진행했습니다. 처음 댓글을 쓴 사람만 그 직후부터 방문을 쉽니다. 각 칸은 30회 중 조건에 맞는 실행 수입니다. 두 사람 중 누구든 같은 상대와 마지막으로 3집 글에서 교류하고 30일 이상 지나 첫 댓글을 읽으면 재회로 셉니다. 실제 공백은 방문을 쉰 기간보다 길 수 있습니다.\n')
+ console.log('| 적용 범위 | 방문 중단 | 3집 이후 재회 | 12집 후보 | 12집 등장 | 8집 재회 등장 |\n|---|---|---|---|---|---|')
+ for(const count of [11,12]){
+  const book=parseScenes(...volumes.slice(0,count))
+  for(const days of [0,29,30,45]){
+   const rows=Array.from({length:30},(_,i)=>{
+    let pause
+    const row=run(2,706+i,book,90,'',null,(people,minute)=>{
+     if(!pause){
+      const writer=people.find(p=>p.life.memories.some(m=>m.step===1))
+      if(!writer)return
+      pause={writer,until:writer.life.memories.find(m=>m.step===1).at+days*1440}
+     }
+     pause.writer.visit=minute<pause.until?1:3
+    })
+    const reunion=row.people.some(p=>{
+     const contacts=p.life.memories.filter(m=>m.step===0||m.step===1)
+     return contacts.some((m,j)=>{
+      const prev=contacts[j+1]
+      return m.step===0&&prev?.topic>=209&&prev.topic<=228&&m.at-prev.at>=30*1440
+     })
+    })
+    const hits=set=>[...set].some(n=>+n>=925&&+n<=964)
+    assert(!hits(row.eligible)||reunion)
+    return [reunion,hits(row.eligible),hits(row.seen),[...row.seen].some(n=>+n<829&&book[n].branch==='재회')]
+   })
+   console.log('| '+[count+'집까지',days+'일',...rows[0].map((_,j)=>rows.filter(r=>r[j]).length)].join(' | ')+' |')
+  }
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --reunion`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--frequent')){
  const volumes=Array.from({length:11},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md'))
  console.log('# 방문을 쉬지 않은 두 사람의 90일\n')
