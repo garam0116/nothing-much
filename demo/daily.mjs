@@ -1,7 +1,7 @@
 import {judge} from '../phase1/rules.mjs'
 
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -135,6 +135,44 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seve
   }
   if(next!==829)throw Error('8집 번호 확인')
  }
+ if(ninth!==undefined){
+  if(!scenes[828])throw Error('8집 필요')
+  const texts=new Set(Object.values(scenes).map(s=>s.text))
+  const sources=[266,280,310,312,495,497,505,507]
+  let next=829
+  for(const line of ninth.split('\n')){
+   if(!/^\|\s*\d/.test(line))continue
+   const [,id,parent,delay,text,end]=line.split('|').map(x=>x.trim())
+   const expected=next%2?sources[(next-829)/2]:next-1
+   if(id!==String(next)||parent!==String(expected)||!scenes[parent]||end!==''||
+    !/^[1-9]\d?$/.test(delay)||!text?.endsWith('.')||texts.has(text)||/[{}]/.test(text))
+    throw Error('9집 원고 확인 '+next)
+   scenes[id]={parent:+parent,delay:+delay,text}
+   texts.add(text)
+   next++
+  }
+  if(next!==845)throw Error('9집 번호 확인')
+ }
+ for(const [volume,source,start,branch] of [[10,tenth,845,'한 번'],[11,eleventh,885,'자주']]){
+  if(source===undefined)continue
+  if(!scenes[start-1])throw Error((volume-1)+'집 필요')
+  const texts=new Set(Object.values(scenes).map(s=>s.text))
+  let topic=209
+  for(const line of source.split('\n')){
+   if(!/^\|\s*\d/.test(line))continue
+   const fields=line.split('|').map(x=>x.trim())
+   if(fields.length!==7||fields[1]!==String(topic)||topic>228)throw Error(volume+'집 원글 확인 '+topic)
+   for(const [step,role] of ['글쓴이','댓글'].entries()){
+    const id=start+2*(topic-209)+step,text=fields[3+2*step]
+    if(fields[2+2*step]!==String(id)||!text.endsWith('.')||texts.has(text)||/[{}]/.test(text))
+     throw Error(volume+'집 원고 확인 '+id)
+    scenes[id]={topic,role,branch,text}
+    texts.add(text)
+   }
+   topic++
+  }
+  if(topic!==229)throw Error(volume+'집 번호 확인')
+ }
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -186,7 +224,15 @@ function relationshipScenes(scenes,p,minute,offer){
  for(const list of contacts.values()){
   const latest=list[0], elapsed=minute-latest.at
   function open(source,offset,weight){
-   if(!source||source.topic<369||source.topic>445)return
+   if(!source)return
+   if(source.topic>=209&&source.topic<=228){
+    const start=offset===0?885:offset===4?845:null
+    if(!start||!scenes[start])return
+    const n=start+2*(source.topic-209)+source.step
+    if(s.last[n]==null)offer(n,source,weight)
+    return
+   }
+   if(source.topic<369||source.topic>445)return
    // Twelve IDs per post, four per branch. Each role has two consecutive IDs.
    const n=589+12*((source.topic-369)/4)+offset+2*source.step
    if(s.last[n]!=null||n===597&&s.last[469]==null)return
@@ -228,6 +274,13 @@ export function candidates(scenes,p,people,c){
   const role=scenes[scenes[n].parent??n].role
   const author=role==='글쓴이'?p:q
   const reader=author===p?q:p
+  if(n>=845){
+   const post=author.life.posts[m.topic]
+   if(post?.reply!==reader.id||post.index==null||post.index!==m.index||
+    post.media!==scenes[m.topic].media||!post.readers.has(reader.id)||author===p&&!post.read)return
+   add(n,true,weight,q,m)
+   return
+  }
   const note=author.life.notes[m.topic]
   if(note?.first!==reader.id||note.index!==m.index||!note.readers.has(reader.id)||author===p&&!note.read)return
   add(n,true,weight,q,m)
@@ -261,6 +314,11 @@ export function candidates(scenes,p,people,c){
  add(91,had(31)&&age(31)>=14);add(93,had(56)&&age(56)>=7)
  add(94,c.oldAddress);add(95,had(37)&&age(37)>=7)
  add(96,had(7)&&age(7)>=1);add(97,c.oldGroupPhoto)
+ if(scenes[829])for(let n=829;n<=844;n++){
+  const {parent,delay}=scenes[n]
+  const first=s.firstDay[parent]
+  add(n,!had(n)&&first!=null&&day>=first+delay,4)
+ }
  if(scenes[449])for(let n=449;n<=(scenes[489]?528:488);n++){
   const {parent,delay}=scenes[n]
   if(had(n)||s.firstDay[parent]==null||day-s.firstDay[parent]<delay)continue
@@ -368,7 +426,7 @@ export function applyScene(event,p,people,c){
   post.reply=p.id
   recordContact(p,q.id,n-20,1,c.minute,post.index)
  }
- if(n>=589&&n<=828){
+ if((n>=589&&n<=828)||(n>=845&&n<=924)){
   const {topic,index}=event.source
   recordContact(p,q.id,topic,4,c.minute,index)
   s.memories[0].number=n

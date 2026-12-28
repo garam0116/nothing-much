@@ -18,16 +18,18 @@ function setup(count){
 function seeded(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
-function run(count,seed=706,book=scenes,days=30,mode=""){
+function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  const random=seeded(seed),people=setup(count),log=[],eligible=new Set(),last=new Map()
  if(book[369])people.forEach((p,i)=>p.favorite=['생활','음식','문화','여행','자연'][i])
  if(mode==='같은 관심사')people.forEach(p=>p.favorite='생활')
  const order=mode==='역순'?[...people].reverse():people
  const gaps=[],fresh=[],dupes=[]
  for(let day=0;day<days;day++){
+  if(visits)visits(day+1).forEach((value,i)=>people[i].visit=value)
   const before=last.size
   for(let slot=0;slot<6;slot++)for(const p of order){
    const minute=day*1440+slot*240+order.indexOf(p)
+   if(beforeTurn?.(people,minute)===false)return
    const c=context(p,minute,random)
    prepare(p,people,c)
    const choices=candidates(book,p,people,c)
@@ -42,6 +44,7 @@ function run(count,seed=706,book=scenes,days=30,mode=""){
    if(last.has(e.number))gaps.push(minute-last.get(e.number))
    last.set(e.number,minute)
    applyScene(e,p,people,c)
+   if(+e.number>=209&&+e.number<=228)p.life.posts[e.number].index=log.length
    if(book[e.number].when==='글'&&p.life.notes[e.number])p.life.notes[e.number].index=log.length
    log.unshift(e)
   }
@@ -186,6 +189,120 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--frequent')){
+ const volumes=Array.from({length:11},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md'))
+ console.log('# 방문을 쉬지 않은 두 사람의 90일\n')
+ console.log('시드 706~715에서 하루 한 사람당 6건을 추첨한 10회 평균입니다. ‘자주’는 첫 장면만 세고 후속 행동은 제외했습니다.\n')
+ console.log('| 원고 | 전체 첫 발견 | 자주 첫 발견 | 11집 글쓴이 | 11집 댓글 작성자 |\n|---|---|---|---|---|')
+ for(const count of [10,11]){
+  const book=parseScenes(...volumes.slice(0,count))
+  const runs=Array.from({length:10},(_,i)=>run(2,706+i,book,90))
+  const mean=f=>(runs.reduce((sum,r)=>sum+[...r.seen].filter(f).length,0)/runs.length).toFixed(1)
+  const role=name=>mean(n=>+n>=885&&book[n].role===name)
+  console.log('| '+[count+'집',mean(()=>true),mean(n=>book[n].branch==='자주'),role('글쓴이'),role('댓글')].join(' | ')+' |')
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --frequent`입니다.')
+ process.exit(0)
+}
+if(process.argv.includes('--solo')){
+ const volumes=Array.from({length:9},(_,i)=>read('daily-events-00'+(i+1)+'.md'))
+ console.log('# 한 사람의 180일 · 9집 전후\n')
+ console.log('시드 706~715에서 하루 6건씩 뽑은 10회 평균입니다. 첫 발견은 원고 번호를 기준으로 셉니다.\n')
+ console.log('| 원고 | 1~90일 첫 발견 | 91~180일 첫 발견 | 9집 첫 장면 | 9집 후속 | 새 발견 없는 날 |\n|---|---|---|---|---|---|')
+ for(const count of [8,9]){
+  const book=parseScenes(...volumes.slice(0,count))
+  const runs=Array.from({length:10},(_,i)=>run(1,706+i,book,180))
+  const mean=f=>(runs.reduce((sum,r)=>sum+f(r),0)/runs.length).toFixed(1)
+  const early=r=>r.fresh.slice(0,90).reduce((a,b)=>a+b,0)
+  const solo=parity=>mean(r=>[...r.seen].filter(n=>n>=829&&n%2===parity).length)
+  console.log('| '+[count+'집까지',mean(early),mean(r=>r.kinds-early(r)),solo(1),solo(0),mean(r=>r.fresh.filter(n=>!n).length)].join(' | ')+' |')
+  if(count===9){
+   const found=new Set(runs.flatMap(r=>[...r.seen].filter(n=>n>=829)))
+   console.log('\n10회 전체에서 9집 16건 중 '+found.size+'건이 나왔습니다. 재현 명령은 `node demo/simulate.mjs --solo`입니다.')
+  }
+ }
+ process.exit(0)
+}
+if(process.argv.includes('--contact')||process.argv.includes('--ten')){
+ const compare=process.argv.includes('--ten')
+ const volumes=Array.from({length:compare?10:8},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md'))
+ const seeds=Array.from({length:10},(_,i)=>706+i)
+ function measure(count,seeds){
+  const book=parseScenes(...volumes.slice(0,count))
+  for(const days of [0,29,30,35,45]){
+   let fourth=0
+   const rows=seeds.map(seed=>{
+    let pause
+    return run(2,seed,book,90,'',null,(people,minute)=>{
+     if(!pause){
+      const writer=people.find(p=>p.life.memories.some(m=>m.step===1))
+      if(!writer)return
+      const m=writer.life.memories.find(m=>m.step===1)
+      if(m.topic>=369)fourth++
+      pause={writer,until:m.at+days*1440}
+     }
+     pause.writer.visit=minute<pause.until?1:3
+    })
+   })
+   function report(branch){
+    const hits=key=>rows.filter(row=>[...row[key]].some(id=>book[id].branch===branch)).length
+    return hits('eligible')+' / '+hits('seen')
+   }
+   if(compare){
+    const ten=key=>rows.filter(row=>[...row[key]].some(id=>+id>=845)).length
+    console.log('| '+[count+'집',days+'일',10-fourth,report('한 번'),ten('eligible')+' / '+ten('seen')].join(' | ')+' |')
+   }else console.log('| '+[days+'일',fourth,report('한 번'),report('재회')].join(' | ')+' |')
+  }
+ }
+ if(compare){
+  console.log('# 3집 첫 댓글의 후일담 · 9집과 10집 비교\n')
+  console.log('시드 706~715로 두 사람의 90일을 10회씩 진행했습니다. 3·4집 첫 댓글을 가장 먼저 쓴 사람만 그 직후부터 정해진 기간 동안 방문을 쉽니다. 각 칸은 10회 중 해당한 실행 수입니다. 후일담은 후보 진입 / 실제 등장 순이며, 두 사람 중 한 명이라도 경험하면 셉니다.\n')
+  console.log('| 원고 | 방문 중단 | 첫 댓글이 3집 | 한 번 전체 | 그중 10집 |\n|---|---|---|---|---|')
+  for(const count of [9,10])measure(count,seeds)
+  console.log('\n재현 명령은 `node demo/simulate.mjs --ten`입니다.')
+  process.exit(0)
+ }
+ const book=parseScenes(...volumes)
+ console.log('# 첫 댓글을 쓴 뒤 방문을 쉬면\n')
+ console.log('8집까지 적용한 두 사람의 세계를 시드 706~715로 90일씩 진행했습니다. 3·4집에서 세계 최초로 첫 댓글을 쓴 사람만 그 직후부터 방문을 쉬고 나머지 생활을 계속합니다. 상대는 계속 방문합니다. 3집도 교류 횟수에 포함되지만 8집 첫 장면의 원글은 4집이어야 합니다.\n')
+ console.log('10회 중 한 번이라도 해당한 실행 수입니다. 두 갈래 모두 첫 장면의 후보 진입 / 실제 등장 순입니다.\n')
+ console.log('| 쉬는 기간 | 첫 댓글이 4집 | 한 번 | 재회 |\n|---|---|---|---|')
+ const selected=[]
+ for(let seed=706;selected.length<10&&seed<1706;seed++){
+  run(2,seed,book,90,'',null,people=>{
+   const first=people.flatMap(p=>p.life.memories).find(m=>m.step===1)
+   if(!first)return
+   if(first.topic>=369)selected.push(seed)
+   return false
+  })
+ }
+ assert.equal(selected.length,10)
+ measure(8,seeds)
+ console.log('\n첫 댓글이 4집인 경우만 골라 다시 비교했습니다. 시드 706부터 순서대로 찾은 첫 10개('+selected.join(', ')+')입니다. 전체 세계의 발생률로 해석할 수 없습니다.\n')
+ console.log('| 쉬는 기간 | 첫 댓글이 4집 | 한 번 | 재회 |\n|---|---|---|---|')
+ measure(8,selected)
+ console.log('\n재현 명령은 `node demo/simulate.mjs --contact`입니다.')
+ process.exit(0)
+}
+if(process.argv.includes('--visits')){
+ const book=parseScenes(...Array.from({length:8},(_,i)=>read('daily-events-00'+(i+1)+'.md')))
+ console.log('# 두 사람의 게시판 방문과 8집 첫 장면\n')
+ console.log('시드 706~715마다 90일간 한 사람당 매일 6건을 뽑았습니다. 하늘은 생활, 봄은 음식을 좋아합니다. 방문 설정은 1이면 중단, 3이면 기본입니다. 방문 값은 글과 댓글의 추첨 비중에도 영향을 줍니다. 중단 기간 외에는 표에 적힌 값을 유지했습니다.\n')
+ console.log('첫 댓글은 4집 글에 달린 건수의 평균입니다. 각 갈래는 10회 중 첫 장면이 한 번이라도 후보에 오른 횟수와 실제로 나온 횟수를 순서대로 적었습니다. 뒤따르는 행동은 제외했습니다.\n')
+ console.log('| 하늘 | 봄 | 봄의 방문 중단 기간 | 첫 댓글 | 자주 | 한 번 | 재회 |\n|---|---|---|---|---|---|---|')
+ for(const [a,b,start,end] of [[3,3],[2,2],[5,5],[2,5],[5,2],[3,1],[3,3,6,40],[3,3,21,55],[3,3,41,75]]){
+  const rows=Array.from({length:10},(_,i)=>run(2,706+i,book,90,'',day=>[a,day>=start&&day<=end?1:b]))
+  function report(branch){
+   const hits=key=>rows.filter(row=>[...row[key]].some(id=>book[id].branch===branch)).length
+   return hits('eligible')+' / '+hits('seen')
+  }
+  const replies=rows.reduce((sum,r)=>sum+r.replies,0)/rows.length
+  if(b===1)assert.equal(replies,0)
+  console.log('| '+[a,b,start?start+'~'+end+'일차':'—',replies.toFixed(1),...['자주','한 번','재회'].map(report)].join(' | ')+' |')
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --visits`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--pairs')){
  const book=parseScenes(...Array.from({length:7},(_,i)=>read('daily-events-00'+(i+1)+'.md')))
  const gaps=[],counts=[]
