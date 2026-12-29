@@ -87,7 +87,7 @@ for(const item of choices({hobbies:['요리','작곡']})){
 for(const query of ['도쿄','일본','tok','東京','도쿄, 일본','Tokyo Japan']){
  assert.equal(findPlaces(query)[0],'도쿄, 일본')
 }
-assert.deepEqual(findPlaces('런던').sort(),['런던, 영국','런던, 캐나다'])
+assert.deepEqual(findPlaces('런던').slice(0,2).sort(),['런던, 영국','런던, 캐나다'])
 assert.deepEqual(findPlaces('없는도시'),[])
 const settings={approach:2,emotion:2,plan:4,visit:3,reply:3,write:3}
 for(const id of ['browse','post','072'])assert.equal(share({...settings,visit:1},id),0)

@@ -104,7 +104,7 @@ body.done .layout{display:block}
 <div class="names">
 <label>이름<input type="text" name="name" required maxlength="48" placeholder="민수"></label>
 <div class="search">
-<label>도시·국가<input type="text" name="home" required maxlength="80" placeholder="도쿄 또는 일본" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cities" aria-describedby="hint"></label>
+<label>도시·국가<input type="text" name="home" required maxlength="160" placeholder="도쿄 또는 일본" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cities" aria-describedby="hint"></label>
 <div id="cities" role="listbox" aria-label="거주지 후보" hidden></div>
 </div>
 <small id="hint">목록에 없다면 ‘도시, 국가’로 직접 적어 주세요.</small>
@@ -118,6 +118,8 @@ body.done .layout{display:block}
 </div></div>
 <label class="row">국적<input type="text" name="nationality" list="countries" maxlength="50" placeholder="예) 대한민국"></label>
 <datalist id="countries"></datalist>
+<label class="row">시간대<select name="customZone"><option value="">도시 기준 자동 설정</option></select></label>
+<small>직접 입력한 도시의 시간대가 다르면 선택해 주세요. 도시 자료 · GeoNames (CC BY 4.0)</small>
 <label class="row">학력<select name="education">
 <option value="">미정</option><option>초등학교 재학</option><option>초등학교 졸업</option>
 <option>중학교 재학</option><option>중학교 졸업</option><option>고등학교 재학</option><option>고등학교 졸업</option>
@@ -133,7 +135,8 @@ body.done .layout{display:block}
 <label class="row">MBTI<select name="mbti"><option value="">직접 설정</option></select></label>
 </details>
 <details id="online" open><summary>게시판 습관　<small>성격과 따로 설정합니다.</small></summary></details>
-<details><summary>더 적어 두기 <small>소식에 반영되지 않아요</small></summary>
+<div id="living"></div>
+<details><summary>개인 메모 <small>기존 기록 보관 · 소식에 사용하지 않아요</small></summary>
 <div id="records"></div>
 </details>
 <footer><button class="link" type="button" id="clearForm">입력 비우기</button><button class="link" type="button" id="jump">소식 보기</button><button class="primary">등록하기</button></footer>
@@ -163,6 +166,7 @@ body.done .layout{display:block}
 <script>
 /* RULES */
 /* LOCATIONS */
+/* LIVING */
 const $=q=>document.querySelector(q)
 const form=$('form'), fields=form.elements
 const el=(tag,parent,text='')=>{
@@ -176,7 +180,8 @@ let cursor=-1
 function validateHome(){
  const parts=home.value.split(/[,，]/)
  home.setCustomValidity(parts.length===2&&parts.every(part=>part.trim())?'':'목록에서 고르거나 도시, 국가 형식으로 입력해 주세요.')
- $('#hint').textContent=home.value&&!home.validity.valid&&!findPlaces(home.value).length?'검색 결과가 없습니다. 도시, 국가 형식으로 직접 적어 주세요.':'목록에 없다면 ‘도시, 국가’로 직접 적어 주세요.'
+ const zone=fields.customZone.value||cityInfo.get(home.value.trim())?.zone
+ $('#hint').textContent=zone?'현지 시간대 · '+zone:home.value&&!home.validity.valid&&!findPlaces(home.value).length?'검색 결과가 없습니다. 도시, 국가 형식으로 직접 적어 주세요.':'목록에 없다면 ‘도시, 국가’로 직접 적어 주세요.'
 }
 function closeCities(){
  cursor=-1
@@ -185,6 +190,7 @@ function closeCities(){
  home.removeAttribute('aria-activedescendant')
 }
 function chooseCity(label){
+ fields.customZone.value=''
  home.value=label
  validateHome()
  closeCities()
@@ -194,20 +200,26 @@ function searchCities(){
  closeCities()
  list.replaceChildren()
  const matches=findPlaces(home.value)
- for(const [i,label] of matches.entries()){
+ function more(){
+ const start=list.children.length
+ for(let i=start;i<Math.min(matches.length,start+40);i++){
+  const label=matches[i]
   const option=el('div',list,label)
   option.id='city-'+i
   option.setAttribute('role','option')
   option.onmousedown=e=>e.preventDefault()
   option.onclick=()=>chooseCity(label)
  }
+ }
+ more()
+ list.onscroll=()=>{if(list.scrollTop+list.clientHeight>=list.scrollHeight-80)more()}
  if(matches.length){
   list.hidden=false
   list.scrollTop=0
   home.setAttribute('aria-expanded','true')
  }
 }
-home.oninput=searchCities
+home.oninput=()=>{fields.customZone.value='';searchCities()}
 home.onfocus=()=>home.select()
 home.onblur=closeCities
 home.onkeydown=e=>{
@@ -258,8 +270,31 @@ function applyType(){
  fields.emotion.value=c?(c==='F'?4:2):3
  fields.plan.value=d?(d==='J'?4:2):3
 }
-for(const country of [...new Set(places.map(place=>place.label.split(', ')[1]))].sort((a,b)=>a.localeCompare(b,'ko'))){
+for(const country of [...new Set(countryAliases.values())].sort((a,b)=>a.localeCompare(b,'ko'))){
  $('#countries').append(new Option(country,country))
+}
+for(const zone of [...new Set([...zoneNames,...(Intl.supportedValuesOf?.('timeZone')??[]),'UTC'])].sort()){
+ try{new Intl.DateTimeFormat('en',{timeZone:zone})}catch{continue}
+ fields.customZone.add(new Option(zone,zone))
+}
+for(const [title,rows] of Object.entries(livingFields)){
+ const group=el('details',$('#living'))
+ el('summary',group,title)
+ for(const [key,label,options] of rows){
+  const row=el('label',group,label)
+  row.className='row'
+  const input=el(options?'select':'input',row)
+  input.name=key
+  if(options){
+   input.add(new Option('미지정',''))
+   for(const value of options.split('|'))input.add(new Option(value,value))
+  }else{
+   input.type='text'
+   input.maxLength=40
+  }
+ }
+ el('small',group,title==='경제 상황과 주거'?'월 여윳돈을 지정하면 자산과 소득으로 추정한 금액보다 우선합니다.':
+  title==='지난 일과 꿈'?'개인 소식에만 사용합니다. 비밀은 게시판에 올리지 않습니다.':'선택한 항목은 생활 소식에 반영됩니다.')
 }
 for(const title of ['자산','특기·재능·가치관','체중·혈액형','출생지·언어','이상형','가족·주변 사람','지난 일·비밀·꿈']){
  const label=el('label',$('#records'),title)
@@ -324,6 +359,7 @@ function load(index,clear=false){
 }
 function profile(){
  return {
+  ...Object.fromEntries(Object.values(livingFields).flat().map(([key])=>[key,fields[key].value.trim()])),
   mbti:fields.mbti.value,age:fields.age.value,gender:fields.gender.value,
   interest:fields.interest.value,attraction:fields.attraction.value,
   ...Object.fromEntries(scales.map(([key])=>[key,Number(fields[key].value)])),
@@ -396,6 +432,11 @@ function render(input){
  for(const [key] of scales)fields[key].parentElement.querySelector('output').value=p[key]+'/5'
 
  entries=evening(p,post)
+ const example=lifeEpisodes(p).filter(e=>e.fields.includes(input?.name)).sort((a,b)=>a.fields.length-b.fields.length)[0]
+ if(example&&p.name&&p.home){
+  selected='life'
+  entries.unshift({id:'life',title:'생활 예시',text:example.text,why:'설정에 따른 예시',share:0})
+ }
  faces()
  $('#person').textContent=[p.name||'새 사람',p.age!==''?'만 '+p.age+'세':''].filter(Boolean).join(' · ')
  $('#birthdayView').hidden=!p.birthday||p.birthday==='4-3'||!entries.length
@@ -405,7 +446,7 @@ function render(input){
  feed.replaceChildren()
  for(const x of entries){
   const row=el('p',feed)
-  el('small',row,x.title+'  '+Number((x.share*100).toFixed(1))+'% · '+x.why)
+  el('small',row,x.id==='life'?'생활 예시 · 실제 빈도는 상황에 따라 달라집니다':x.title+'  '+Number((x.share*100).toFixed(1))+'% · '+x.why)
   row.append(x.text)
  }
  let message=''
@@ -430,7 +471,7 @@ form.oninput=e=>{
 
  if(input===fields.mbti)applyType()
  if(input===month)days()
- if(input===home)validateHome()
+ if(input===home||input===fields.customZone)validateHome()
  if(input===fields.name)input.setCustomValidity(input.value.trim()?'':'공백 외의 글자를 적어 주세요.')
  render(input)
 }

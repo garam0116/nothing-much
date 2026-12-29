@@ -9,7 +9,7 @@ const icons={
 const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
 function stamp(minute,id){
  const date=new Date(epoch+minute*60000)
- const home=person(id).home,zone=zoneFor(home)
+ const home=person(id).home,zone=zoneFor(home,person(id).customZone)
  const city=esc(home.split(/[,，]/)[0].trim())
  const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(',','')
@@ -39,7 +39,7 @@ const link=(to,label,css='plain')=>`<button class="${css}" data-to="${to}">${lab
 const author=id=>link('person/'+id,esc(person(id).name),'author')
 const avatar=p=>link('person/'+p.id,p.photo?`<img class="${p.photo.startsWith('data:')?'pixel':''}" alt="${esc(p.name)}" src="${esc(p.photo)}">`:esc(Array.from(p.name)[0]),'avatar')
 function local(p,t=world.tick){
- return localClock(p.home,t)?.time??''
+ return localClock(p.home,t,p.customZone)?.time??''
 }
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
 function row(p,event){
@@ -127,7 +127,7 @@ function relationships(p){
 function storyArchive(p){
  const {firstDay}=p.life
  const groups=[]
- const date=new Intl.DateTimeFormat('ko-KR',{timeZone:zoneFor(p.home)??'Asia/Seoul',
+ const date=new Intl.DateTimeFormat('ko-KR',{timeZone:zoneFor(p.home,p.customZone)??'Asia/Seoul',
   year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
  for(let first=997;dailyScenes[first];first+=6){
   const entries=[]
@@ -149,7 +149,7 @@ function storyArchive(p){
  }).join('')
  return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
   '<input type="search" aria-label="생활 이야기 검색" placeholder="제목이나 내용으로 찾기">'+
-  `<small>${zoneFor(p.home)?'현재 도시':'한국 시각'} 기준 · 최근에 이어진 순서</small>`+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
+  `<small>${zoneFor(p.home,p.customZone)?'현재 도시':'한국 시각'} 기준 · 최근에 이어진 순서</small>`+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
 }
 page.addEventListener('input',e=>{
  if(!e.target.matches('#archive input'))return
@@ -177,6 +177,8 @@ function profileView(p){
  '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
  relationships(p)+heading('history','연대기')+'<article>'+(record||stamp(p.joined??0,p.id)+' 인명부에 이름을 올렸습니다.')+'</article>'+
+ (p.life.diary?.length?'<details><summary>생활 기록 · 최근 '+p.life.diary.length+'건</summary>'+
+  p.life.diary.map(e=>'<p>'+stamp(e.at,p.id)+' '+esc(e.text)+'</p>').join('')+'</details>':'')+
  storyArchive(p)+heading('board','작성한 글')+'<article>'+(written||'아직 쓴 글이 없습니다.')+'</article>'+
  heading('home','생활 이력')+historyRows(world.log.filter(e=>e.id===p.id).slice(0,8))
 }
@@ -319,6 +321,14 @@ function nextAction(p,stepMinutes=240){
  const c=context(p,world.tick)
  c.stepMinutes=stepMinutes
  prepare(p,world.people,c)
+ const episode=personalEpisode(p,world.tick)
+ if(episode){
+  delete p.scene
+  const diary=p.life.diary??=[]
+  diary.unshift({at:world.tick,text:episode})
+  if(diary.length>40)diary.pop()
+  return episode
+ }
  const choices=candidates(dailyScenes,p,world.people,c)
  const personal=evening({...p,today:calendar().key},post)
   .filter(e=>!/^\d+$/.test(e.id)&&!['post','browse'].includes(e.id))

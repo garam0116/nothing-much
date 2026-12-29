@@ -1,3 +1,5 @@
+import {cityInfo} from '../phase1/locations.mjs'
+import {lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
 import {judge} from '../phase1/rules.mjs'
 
 export const latestVolume=55
@@ -392,9 +394,9 @@ export function candidates(scenes,p,people,c){
  for(const group of c.activities??[])for(const n of activities[group])add(n,true)
  add(15,c.activities?.includes('kitchen')&&had(14)&&age(14)>=.125&&(!had(15)||s.last[14]>s.last[15]))
  add(17,c.baking);add(24,c.moved);add(27,c.powerBack);add(30,night&&c.rain)
- const music={guitar:had(31)?'yes':'no',wallet:s.balance??c.wallet,price:c.price,
+ const music={values:p.spending==='절약형'||p.priority==='오래 쓰기'?'절약':'',guitar:had(31)?'yes':'no',wallet:s.balance??c.wallet,price:c.price,
   stock:c.stock,days:had(31)?age(31):Infinity,pick:c.pick,practice:c.practice,
-  ready:s.practice>=2,finished:had(34),take:s.recording,sigh:s.recording&&!had(35),
+  ready:s.practice>=(p.talent==='음악'?1:2),finished:had(34),take:s.recording,sigh:s.recording&&!had(35),
   edited:had(35),debuted:had(71),cool:false}
  for(const n of [31,32,33,34,35,71])add(n,true,judge(sceneId(n),music).weight*(n===71?write:1))
  add(37,c.concert);add(38,c.karaoke)
@@ -515,6 +517,8 @@ export function candidates(scenes,p,people,c){
   }
   const available=options.filter(e=>!pending.has(+e.number))
   if(scenes[997])offerStories(scenes,p,people,c,available)
+  if(p.hobbies||p.skill||p.talent||p.priority||p.dream||p.assets||p.allowance||p.income||p.spending)
+   for(const entry of available)entry.weight*=profileAffinity(p,entry,scenes[entry.number],c.minute)
   return available
  }
  return options
@@ -568,7 +572,10 @@ export function applyScene(event,p,people,c){
  s.last[n]=day
  switch(n){
   case 34:s.recording=true;break
-  case 31:s.balance=c.wallet-c.price;break
+  case 31:
+   s.balance=(s.balance??c.wallet)-c.price
+   s.purchaseMonth=Math.floor((c.minute-(p.joined??0))/43200)
+   break
   case 71:s.post={open:true,audio:true};break
   case 72:q.life.post.first=p.id;break
   case 73:s.post.saved=true;break
@@ -655,13 +662,22 @@ const timeZones=new Map([
  ['America/Argentina/Buenos_Aires','부에노스아이레스, 아르헨티나'],['Asia/Dubai','아랍에미리트'],
  ['Africa/Cairo','이집트'],['Africa/Johannesburg','남아프리카 공화국']
 ].flatMap(([zone,...homes])=>homes.map(home=>[home,zone])))
-export function zoneFor(home){
+const supportedZones=new Map()
+export function zoneFor(home,custom){
+ const zone=custom||cityInfo.get(home.trim())?.zone
+ if(zone){
+  if(!supportedZones.has(zone)){
+   try{new Intl.DateTimeFormat('en',{timeZone:zone});supportedZones.set(zone,zone)}
+   catch{supportedZones.set(zone,null)}
+  }
+  if(supportedZones.get(zone))return zone
+ }
  const [city,country]=home.split(/[,，]/).map(s=>s.trim())
  return timeZones.get(city+', '+country)??timeZones.get(country)
 }
 const clocks=new Map()
-export function localClock(home,minute){
- const zone=zoneFor(home)
+export function localClock(home,minute,custom){
+ const zone=zoneFor(home,custom)
  if(!zone)return null
  if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
  const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
@@ -669,7 +685,7 @@ export function localClock(home,minute){
 }
 // Prototype only. Sample activities and weather, never invent old memories.
 export function context(p,minute,random=Math.random){
- const clock=localClock(p.home,minute)??localClock('서울, 대한민국',minute)
+ const clock=localClock(p.home,minute,p.customZone)??localClock('서울, 대한민국',minute)
  const chance=rate=>random()<rate
  const hour=Number(clock.time.slice(0,2)),day=Math.floor(minute/1440)
  const rain=day%5===2
@@ -681,5 +697,36 @@ export function context(p,minute,random=Math.random){
   read:chance(.6),viewPhoto:chance(.7),listen:chance(.6),cafe:chance(.2),returnBook:chance(.5),diagram:chance(.5),
   exam:p.education?.includes('재학')&&chance(.25),payday:day===19,
   meeting:p.job==='회사원'&&chance(.4),overtime:chance(.2),vacationTomorrow:day===24,
+  ...(p.assets||p.income||p.allowance?{wallet:spendingMoney(p,minute),price:50,stock:true}:{}),
   ...p.resources}
+}
+
+// A private episode occupies at most one slot a day. The follow-up is fixed
+// at the first action so a later change of budget cannot rewrite the past.
+export function personalEpisode(p,minute,random=Math.random){
+ const state=p.life
+ const pending=state.pendingEpisode
+ if(pending){
+  if(minute<pending.due)return
+  delete state.pendingEpisode
+  state.episodeAt=minute
+  return pending.next
+ }
+ if(minute-(state.episodeAt??-Infinity)<1440)return
+ const latitude=cityInfo.get(p.home)?.latitude
+ const month=new Date(epoch+minute*60000).getUTCMonth()
+ const season=latitude==null?null:Math.abs(latitude)<24?'열대':
+  ['겨울','봄','여름','가을'][Math.floor(((month+1+(latitude<0?6:0))%12)/3)]
+ const options=lifeEpisodes(p,minute,season).filter(row=>minute-(state.episodeDates?.[row.key]??-Infinity)>=43200)
+ if(!options.length)return
+ const first=state.episodeAt==null
+ const personal=options.filter(row=>!row.fields.includes('home'))
+ if(first?(!personal.length&&random()>.08):random()>.22)return
+ const pool=first&&personal.length?personal:options
+ const row=pool[Math.floor(random()*pool.length)]
+ state.episodeDates??={}
+ state.episodeDates[row.key]=minute
+ state.episodeAt=minute
+ state.pendingEpisode={next:row.next,due:minute+row.delay*1440}
+ return row.text
 }

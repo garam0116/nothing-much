@@ -1,0 +1,45 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>윌리엄의 자전거 · 소식 개선안</title>
+<style>
+@font-face{font-family:g;src:url(../phase1/Galmuri11.woff2)}
+*{box-sizing:border-box}body{background:#f6f3eb;color:#23384a;margin:0;font:15px/1.75 g,sans-serif;word-break:keep-all}main{max-width:1110px;margin:auto;padding:24px}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:3px double #956440;padding-bottom:9px;color:#884822}h1{font-size:clamp(23px,4vw,32px);margin:22px 0 0;letter-spacing:-1px}p{margin:6px 0 14px}section,article{background:#fffefa;border:1px solid #d7c8b0;padding:18px}section{margin:18px 0;gap:16px}label{flex:1;min-width:140px}label:first-child{flex:1.6;min-width:205px}select{display:block;width:100%;font:inherit;background:#fcfaf4;border:1px solid #c5af94;color:inherit;padding:7px;margin-top:4px}small,footer,aside{font-size:13px;color:#536577}div.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}article{border-top:4px solid #987454}article:nth-child(2){border-color:#307064;background:#fcfffb}h2{font-size:20px;margin:0}b,time{color:#92481e}strong{background:#286858;color:white;font:13px g,sans-serif;padding:4px 8px}time{display:block;font-size:13px;margin-bottom:4px}article p{border-top:1px dotted #c7b697;padding-top:13px;margin:13px 0 0}aside{margin-top:12px}footer{margin-top:22px;border-top:3px double #bca685;padding:14px 0}footer p{margin:5px 0} @media(max-width:810px){div.grid{grid-template-columns:1fr}main{padding:15px}label{min-width:44%}}
+</style>
+<main><header><b>NOTHING MUCH　/　인명부</b><small>소식 개선 시안　·　가상 원고</small></header>
+<h1>윌리엄의 자전거에 펑크가 났습니다.</h1>
+<p>토요일 아침, 장을 보러 가던 길입니다. 설정을 한 칸씩 바꿔 세 안의 소식을 비교해 보세요.</p>
+<section>
+<label>도시·국가<select><option>케임브리지, 영국</option><option>케임브리지, 미국 (매사추세츠)</option></select></label>
+<label>자산<select><option>빠듯함</option><option>보통</option><option selected>부유함</option></select></label>
+<label>특기·재능<select><option>손재주</option><option>그림</option><option>미지정</option></select></label>
+<label>가치관<select><option>오래 쓰기</option><option>시간 아끼기</option><option>나누기</option></select></label>
+</section>
+<div class="row"><b>윌리엄 엘리어트　·　최근 소식</b><small id="place"></small></div>
+<p id="start"></p>
+<div class="grid" aria-live="polite">
+<article><h2>A　생활 형편</h2><small>자산으로 가능한 선택을 가립니다.</small><div></div></article>
+<article><div class="row"><h2>B　그 사람의 선택</h2><strong>추천</strong></div><small>가치관과 재능까지 반영합니다.</small><div></div></article>
+<article><h2>C　이어지는 일상</h2><small>B의 행동을 기억해 다음 일에 씁니다.</small><div></div></article>
+</div>
+<aside>비교 팁　·　부유함을 그대로 두고 ‘오래 쓰기’를 ‘시간 아끼기’로 바꿔 보세요. 이번에는 ‘빠듯함’으로 바꿔 보세요.</aside>
+<footer>
+<p><b>도시 찾기</b>　‘케임브리지’와 ‘Cambridge’로 함께 찾고, 동명 도시는 국가와 주로 구분합니다. 목록 밖의 도시는 직접 적고 시간대를 확인합니다.</p>
+<p><b>생활 설정</b>　이름과 도시만으로 시작합니다. 자산은 큰 지출의 여력, 이번 달 여윳돈은 당장 쓸 수 있는 돈입니다. 시안은 둘이 비슷한 경우를 보여 줍니다.</p>
+<p><b>기록 공개</b>　기존 메모는 비공개로 보존합니다. 선택한 설정만 사건에 쓰고, 게시판에는 본인이 올린 내용만 보입니다.</p>
+</footer></main>
+<script>
+const fields=[...document.querySelectorAll('select')]
+function render(){
+const [city,w,t,v]=fields.map(x=>x.selectedIndex)
+document.querySelector('#place').textContent=city?'미국 매사추세츠주　·　09:10 EDT (영국 14:10)':'영국 케임브리지셔　·　09:10 BST (미국 동부 04:10)'
+document.querySelector('#start').textContent=city?'윌리엄이 찰스강 근처에서 자전거를 세웠습니다. 뒷바퀴가 납작합니다.':'윌리엄이 캠강 근처에서 자전거를 세웠습니다. 뒷바퀴가 납작합니다.'
+const base=['패치 한 장을 사서 벤치에 앉았습니다. 구멍은 두 군데였습니다.','동네 수리점에 자전거를 맡겼습니다. 장을 보고 오는 길에 찾기로 했습니다.','집으로 수리 기사를 불렀습니다. 장은 배달로 시켰습니다.'][w]
+const choice=[
+['집에 남은 패치를 꺼냈습니다. 마지막 한 장이라 가위로 반을 갈랐습니다.','수리점에서 새 튜브를 내려놓고 패치 세트를 골랐습니다.','새 자전거를 보러 갔다가 오래된 자전거를 고쳐 쓸 패치와 공기 주입기를 사 왔습니다.'][w],
+['자전거를 잠가 두고 걸어서 가까운 가게에 갔습니다. 오늘은 감자 두 알만 샀습니다.','당일 수리를 맡기고 버스에 올랐습니다. 장 볼 목록을 한 정거장 만에 다 썼습니다.','출장 수리를 예약하고 택시를 탔습니다. 시장에 너무 일찍 도착했습니다.'][w],
+['공동 작업대에서 패치를 한 장 썼습니다. 대신 흩어진 공구를 정리했습니다.','패치 두 묶음을 사서 한 묶음은 공동 작업대에 두었습니다.','공동 작업대에 공기 주입기를 기증했습니다. 손잡이에 작은 리본을 묶었습니다.'][w]][v]
+const detail=[['바퀴를 빼지 않고 두 군데를 다 때웠습니다.','구멍 옆에 작은 별을 그렸습니다. 물에 담그자 별 옆에서 거품이 하나 더 올라왔습니다.','튜브를 물에 담갔습니다. 거품이 난 곳에 손가락을 대고 펜을 찾았습니다.'],['시장에서 덜컹거리던 장바구니 바퀴까지 조였습니다.','영수증 뒷면에 시장 입구를 그렸습니다. 간판을 하나 빼먹었습니다.','장 보기는 금세 끝났습니다. 빵집 줄이 생각보다 길었습니다.'],['공동 작업대의 흔들리던 다리도 고쳤습니다.','공구마다 제자리를 찾도록 선반에 윤곽을 그려 두었습니다.','작업대 위에 연필로 ‘잘 썼습니다’라고 남겼습니다.']][v][t]
+const later=[['다시 뒷바퀴를 눌러 봤습니다. 어제 때운 두 곳 모두 멀쩡합니다.','별을 하나 더 그렸습니다. 두 번째 구멍도 찾았습니다.','펜을 자전거 수리 상자에 넣었습니다. 이번엔 두 자루입니다.'],['장바구니를 끌어 봤습니다. 이번에는 반대쪽이 덜컹거립니다.','빠뜨린 간판을 보러 시장에 갔습니다. 오늘은 셔터가 내려가 있었습니다.','빵집 문 열기 전에 도착했습니다. 어제 맨 앞에 서 있던 사람이 또 있습니다.'],['작업대에서 나사를 굴려 봤습니다. 이번에는 바닥으로 떨어지지 않았습니다.','그려 둔 자리마다 공구가 돌아왔습니다. 망치만 거꾸로 놓였습니다.','‘잘 썼습니다’ 밑에 ‘저도요’가 적혀 있었습니다.']][v][t]
+const week=[['반쪽 남은 패치를 지갑에서 찾았습니다.','패치 세트를 안장 밑에 묶어 두었습니다.','새 공기 주입기를 쓰고 싶어 앞바퀴까지 눌러 봤습니다.'][w],['지난주에 두 알만 사 온 감자를 오늘은 한 봉지 샀습니다.','지난번에 쓴 목록 뒷면에 이번 주 장 볼 목록을 적었습니다.','지난번보다 십 분 늦게 나왔습니다. 오늘은 시장 문이 열려 있었습니다.'][w],['작업대에 지난번 가져다 쓴 만큼 패치를 채워 뒀습니다.','두고 간 패치가 한 장 남았습니다. 이번에는 한 묶음을 더 가져왔습니다.','공기 주입기 손잡이의 리본이 두 개로 늘었습니다.'][w]][v]
+document.querySelectorAll('article>div:last-child').forEach((box,i)=>box.innerHTML=[[['토요일 오전',base]],[['토요일 오전',choice],['그날 오후',detail]],[['다음 날',later],['다음 토요일',week]]][i].map(([d,s])=>'<p><time>'+d+'</time>'+s+'</p>').join(''))
+}
+fields.forEach(x=>x.onchange=render);render()
+</script></html>
