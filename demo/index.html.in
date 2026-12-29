@@ -12,7 +12,7 @@
 #backup summary{cursor:pointer;font-size:13px;white-space:nowrap;width:fit-content;margin-left:auto;padding:9px 0}
 #backup summary:hover{text-decoration:underline}
 .save-row:has(#backup[open]){display:block}
-.save-row:has(#backup[open]) #storage{float:left;max-width:calc(100% - 136px);padding-top:9px}
+.save-row:has(#backup[open])>div{float:left;max-width:calc(100% - 136px);padding-top:9px}
 .backup-panel{clear:both;padding:12px;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:14px;overflow-wrap:anywhere}
 #backup select,#backup input,#backup button{max-width:100%;margin:4px 0;min-height:38px}
 #backup output{display:block;white-space:pre-line;margin:8px 0}
@@ -131,7 +131,7 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 <footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="day">하루 뒤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
 </div>
 <div class="save-row">
-<span id="storage" role="status"></span>
+<div><span id="storage" role="status"></span> <button type="button" id="retryLocal" class="back" hidden>다시 저장</button></div>
 <details id="backup" hidden>
 <summary>백업과 이어하기</summary>
 <div class="backup-panel">

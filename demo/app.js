@@ -417,7 +417,7 @@ function nextAction(p,stepMinutes=240){
  return entry.text
 }
 $('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
-setInterval(()=>{if(!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!$('#backup').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
+setInterval(()=>{if(!locked&&!localSaveFailed&&!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!$('#backup').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
 function releaseDraft(url){
  if(url!==editing?.photo)URL.revokeObjectURL(url)
 }
@@ -501,7 +501,23 @@ function resizePhoto(img){
 const saveKey='nothing-much.v1:'+location.pathname
 const storageStatus=$('#storage')
 const slotMs=4*60*60*1000
-let previous=null,locked=false
+let previous=null,locked=false,localSaveFailed=false
+const retryLocal=$('#retryLocal')
+retryLocal.onclick=()=>checkpoint()
+function lockLocal(){
+ locked=true
+ retryLocal.hidden=true
+ storageStatus.textContent='다른 탭에서 저장했습니다. 자동 진행과 저장을 멈췄습니다. 이 탭의 기록이 필요하면 백업을 내려받은 뒤 새로고침하세요.'
+}
+window.addEventListener('storage',event=>{
+ if(locked||cloud.token||event.key!==saveKey&&event.key!==null)return
+ // The queued event may be older than a successful write from this tab.
+ try{
+  if(event.storageArea===localStorage&&localStorage.getItem(saveKey)!==previous)lockLocal()
+ }catch{
+  // A browser permission change is handled by the next checkpoint.
+ }
+})
 function checkpoint(at=Date.now(),catchUp=false){
  if(locked||cloud.blocked)return
  if(cloud.token){
@@ -510,16 +526,19 @@ function checkpoint(at=Date.now(),catchUp=false){
  }
  try{
   if(localStorage.getItem(saveKey)!==previous){
-   locked=true
-   storageStatus.textContent='다른 탭에서 저장했습니다. 새로고침하면 최신 기록을 불러옵니다. 이 탭은 저장을 멈췄습니다.'
+   lockLocal()
    return
   }
   const snapshot=saveJSON({...snapshotData(),at})
   localStorage.setItem(saveKey,snapshot)
   previous=snapshot
+  localSaveFailed=false
+  retryLocal.hidden=true
   storageStatus.textContent='이 브라우저에 사진과 진행 상황을 저장했습니다.'
  }catch{
-  storageStatus.textContent='저장하지 못했습니다. 브라우저 저장 권한과 남은 공간을 확인해 주세요.'
+  localSaveFailed=true
+  retryLocal.hidden=false
+  storageStatus.textContent='저장하지 못해 자동 진행을 멈췄습니다. 닫기 전에 백업을 내려받거나 저장 권한과 여유 공간을 확인한 뒤 다시 저장하세요.'
  }
 }
 function resume(source,now=Date.now()){
