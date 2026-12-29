@@ -2545,14 +2545,35 @@ function clock(){
  $('#pause').textContent=paused?'이어 보기':'잠시 멈춤'
  $('#day').disabled=$('#advance').disabled=$('#pause').disabled=!world.people.length
 }
+// Navigation state belongs to this tab. It never travels in a backup.
+function archivePosition(){
+ const archive=$('#archive')
+ if(!archive?.open)return
+ const chapters=[...archive.querySelectorAll('.chapter')]
+ return {term:archive.querySelector('input').value,
+  open:chapters.flatMap((node,i)=>node.open?[i]:[]),
+  focus:chapters.findIndex(node=>node.contains(document.activeElement))}
+}
+function restoreArchive(position){
+ const archive=$('#archive')
+ if(!position||!archive)return
+ archive.open=true
+ const chapters=archive.querySelectorAll('.chapter')
+ for(const i of position.open)if(chapters[i])chapters[i].open=true
+ const input=archive.querySelector('input')
+ input.value=position.term
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+ return chapters[position.focus]?.querySelector('[data-to]')
+}
 function go(to,reset=false){
- let y=0
+ let y=0,position
  if(reset){stack=[];query=''}
- else if(to==='back')({view:to,y}=stack.pop())
- else stack.push({view,y:scrollY})
+ else if(to==='back')({view:to,y,position}=stack.pop())
+ else stack.push({view,y:scrollY,position:archivePosition()})
  view=to
  renderPage()
- page.focus({preventScroll:true})
+ const focus=restoreArchive(position)??page
+ focus.focus({preventScroll:true})
  scrollTo(0,y)
 }
 $('main').onclick=e=>{
