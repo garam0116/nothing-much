@@ -1,3 +1,6 @@
+function validStart({start,tick}){
+ return start==null||Number.isSafeInteger(start)&&start>=0&&start+tick*60000<8.63e15
+}
 // Only game state crosses devices. No cookies, server credentials or storage keys.
 function setupBackup(){
  const panel=$('#backup'),info=$('#backupInfo')
@@ -37,6 +40,7 @@ function setupBackup(){
   const object=x=>x&&typeof x==='object'&&!Array.isArray(x)
   check([0,1].includes(data.active)&&typeof data.paused==='boolean'&&Number.isSafeInteger(data.at)&&data.at>0&&data.at<8640000000000000)
   check(Array.isArray(data.worlds)&&data.worlds.length===2&&(data.worlds[0].people.length===0||data.worlds[0].people.length>=5))
+  check(data.worlds.every(validStart))
   for(const {people,threads,log,tick} of data.worlds){
    check(Array.isArray(people)&&Array.isArray(threads)&&Array.isArray(log)&&Number.isSafeInteger(tick)&&tick>=0)
    const id=n=>personId(people,n)

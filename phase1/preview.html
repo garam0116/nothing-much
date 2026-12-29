@@ -456,8 +456,8 @@ function countryName(value){
 
 // Only explicit settings affect the simulation. Legacy notes remain private.
 const livingFields={
- '직업과 생활':[['job','직업','회사원|서점 직원|제과점 직원'],['hobbies','취미','독서|기타|작곡|요리|사진|그림|자전거|운동']],
- '경제 상황과 주거':[
+ '직업 · 경제 상황과 주거':[
+  ['job','직업','회사원|서점 직원|제과점 직원'],
   ['assets','자산','매우 부족|빠듯|보통|여유|부유|초부유'],['income','소득','없음|불규칙|안정적|고소득'],
   ['allowance','월 여윳돈','거의 없음|적음|보통|넉넉함'],['spending','소비 성향','절약형|계획형|충동형|과시형'],
   ['housing','주거','기숙사|월세|자가|저택']],
@@ -709,7 +709,7 @@ for(const [title,rows] of Object.entries(livingFields)){
    input.maxLength=40
   }
  }
- el('small',group,title==='경제 상황과 주거'?'월 여윳돈을 지정하면 자산과 소득으로 추정한 금액보다 우선합니다.':
+ el('small',group,title.includes('경제 상황')?'월 여윳돈을 지정하면 자산과 소득으로 추정한 금액보다 우선합니다.':
   title==='지난 일과 꿈'?'개인 소식에만 사용합니다. 비밀은 게시판에 올리지 않습니다.':'선택한 항목은 생활 소식에 반영됩니다.')
 }
 for(const title of ['자산','특기·재능·가치관','체중·혈액형','출생지·언어','이상형','가족·주변 사람','지난 일·비밀·꿈']){
@@ -757,6 +757,12 @@ function load(index,clear=false){
  form.reset()
 
  const values=presets[index]
+ const records=$('#records')
+ for(const memo of records.querySelectorAll('textarea')){
+  memo.parentElement.hidden=!values[memo.name]
+  memo.disabled=memo.parentElement.hidden
+ }
+ records.closest('details').hidden=!records.querySelector('textarea:enabled')
  month.value=values.month||''
  days()
  for(const field of form.elements){

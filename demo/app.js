@@ -8,7 +8,7 @@ const icons={
 }
 const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
 function stamp(minute,id){
- const date=new Date(epoch+minute*60000)
+ const date=new Date(worldStart()+minute*60000)
  const home=person(id).home,zone=zoneFor(home,person(id).customZone)
  const city=esc(home.split(/[,，]/)[0].trim())
  const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
@@ -34,17 +34,19 @@ let world=worlds[1],paused=false,stack=[],view='home',editing=null
 const page=$('#page'), dialog=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const isDemo=()=>world===worlds[0]
+// Older saves used the fixed prototype date for every timestamp.
+const worldStart=()=>world.start??(world.people.length?epoch:Date.now())
 const person=id=>world.people[id]
 const link=(to,label,css='plain')=>`<button class="${css}" data-to="${to}">${label}</button>`
 const author=id=>link('person/'+id,esc(person(id).name),'author')
 const avatar=p=>link('person/'+p.id,p.photo?`<img class="${p.photo.startsWith('data:')?'pixel':''}" alt="${esc(p.name)}" src="${esc(p.photo)}">`:esc(Array.from(p.name)[0]),'avatar')
 function local(p,t=world.tick){
- return localClock(p.home,t,p.customZone)?.time??''
+ return localClock(p.home,t,p.customZone,worldStart())?.time??''
 }
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
-function row(p,event){
+function row(p,event,home=p.home.split(/[,，]/)[0]){
  const t=local(p,event?.at)
- return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
+ return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(home)}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
 }
 const add=()=>link('new','＋ 사람 등록')
 const roster=()=>heading('people','사람들 · '+world.people.length,add())+world.people.map(p=>row(p)).join('')
@@ -54,12 +56,15 @@ function newsRow(event){
  const p=person(event.id), t=local(p,event.at), age=world.tick-event.at
  return `<div class="item news"><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
 }
+function profileSummary(p){
+ return [p.age&&'만 '+p.age+'세',p.mbti,p.hobbies?.length&&'취미 · '+p.hobbies,p.bio].filter(Boolean).join(' · ')
+}
 function directoryRows(){
  const matches=world.people.filter(p=>(p.name+' '+p.home).toLowerCase().includes(query.trim().toLowerCase()))
  return matches.map(p=>`<div class="item entry">
   ${avatar(p)}
   <div><div class="meta">${author(p.id)}<small>${esc(p.home)}　${local(p)}</small></div>
-  <p>${esc([p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).join(' · ')||p.action)}</p></div>
+  <p>${esc(profileSummary(p)||p.action)}</p></div>
   ${link('edit/'+p.id,'수정','back')}</div>`).join('')||'<article>일치하는 사람이 없습니다.</article>'
 }
 function directory(){
@@ -145,7 +150,7 @@ function storyArchive(p){
   const index=scene.action?storyThread(scene,p,world.people,world.tick):null
   const source=index!=null&&world.threads[index]?'<p>'+link('post/'+index,'원글 · '+esc(world.threads[index][1]),'back')+'</p>':''
   return '<details class="chapter"><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
-   entries.map(e=>'<p><small>'+date.format(epoch+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
+   entries.map(e=>'<p><small>'+date.format(worldStart()+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
  }).join('')
  return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
   '<input type="search" aria-label="생활 이야기 검색" placeholder="제목이나 내용으로 찾기">'+
@@ -173,8 +178,9 @@ function profileView(p){
  }
  const written=visiblePosts().filter(i=>world.threads[i][0]===p.id)
   .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4],p.id)+'</p>').join('')
- return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
- '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
+ const summary=profileSummary(p)
+ return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p,null,p.home)+
+ (summary?'<article>'+esc(summary)+'</article>':'')+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
  relationships(p)+heading('history','연대기')+'<article>'+(record||stamp(p.joined??0,p.id)+' 인명부에 이름을 올렸습니다.')+'</article>'+
  (p.life.diary?.length?'<details><summary>생활 기록 · 최근 '+p.life.diary.length+'건</summary>'+
@@ -198,7 +204,7 @@ function screen(){
  }
 }
 function calendar(){
- const date=new Date(epoch+world.tick*60000+9*3600000)
+ const date=new Date(worldStart()+world.tick*60000+9*3600000)
  const month=date.getUTCMonth()+1,day=date.getUTCDate()
  return {key:month+'-'+day,label:month+'월 '+day+'일'}
 }
@@ -209,7 +215,7 @@ function elapsed(minutes){
  return Math.floor(minutes/1440)+'일 전'
 }
 function renderPage(){
- $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>'+calendar().label+'</small>'
+ $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')
  page.innerHTML=(stack.length?link('back','‹ 돌아가기','back')+'<br><br>':'')+screen()
  $('nav').hidden=$('#shell footer').hidden=!world.people.length
  $('#world').hidden=!hasLegacyPeople()
@@ -217,7 +223,7 @@ function renderPage(){
  clock()
 }
 function clock(){
- $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · '+calendar().label
+ $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · 게임 날짜 '+calendar().label
  $('#pause').textContent=paused?'이어 보기':'잠시 멈춤'
  $('#day').disabled=$('#advance').disabled=$('#pause').disabled=!world.people.length
 }
@@ -318,10 +324,10 @@ function publish(p,entry){
   }
 }
 function nextAction(p,stepMinutes=240){
- const c=context(p,world.tick)
+ const c=context(p,world.tick,Math.random,worldStart())
  c.stepMinutes=stepMinutes
  prepare(p,world.people,c)
- const episode=personalEpisode(p,world.tick)
+ const episode=personalEpisode(p,world.tick,Math.random,worldStart())
  if(episode){
   delete p.scene
   const diary=p.life.diary??=[]
@@ -364,6 +370,7 @@ form.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.o
 form.onsubmit=e=>{
  e.preventDefault()
  const p={...Object.fromEntries(new FormData(form)),...profile(),photo}
+ if(!world.people.length)world.start=Date.now()
  p.today=calendar().key
  if(editing){
   if(editing.photo!==photo){editing.life.photoChanged=true;URL.revokeObjectURL(editing.photo)}
@@ -455,6 +462,7 @@ function resume(source,now=Date.now()){
   const data=JSON.parse(previous,(key,v)=>key==='readers'||key==='willing'?new Set(v):v)
   if(![0,1].includes(data.active)||!Number.isFinite(data.at)||data.worlds.length!==2)throw Error()
   for(const w of data.worlds){
+   if(!validStart(w))throw Error()
    if(!Array.isArray(w.threads)||!Array.isArray(w.log)||!Number.isFinite(w.tick))throw Error()
    w.people.forEach((p,i)=>{
     if(p.id!==i||!p.life?.notes||!p.life.memories||typeof p.home!=='string'||typeof p.name!=='string')throw Error()
