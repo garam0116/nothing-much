@@ -24,16 +24,21 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  if(mode==='같은 관심사')people.forEach(p=>p.favorite='생활')
  const order=mode==='역순'?[...people].reverse():people
  let total=0
- const gaps=[],fresh=[],dupes=[]
+ const gaps=[],fresh=[],dupes=[],opportunities=[]
  for(let day=0;day<days;day++){
   if(visits)visits(day+1).forEach((value,i)=>people[i].visit=value)
   const before=last.size
-  for(let slot=0;slot<6;slot++)for(const p of order){
-   const minute=day*1440+slot*240+order.indexOf(p)
+  opportunities.push(0)
+  const automatic=mode==='분 단위'
+  const step=automatic?count:240
+  for(let slot=0;slot<1440/step;slot++)for(const p of order){
+   const minute=day*1440+slot*step+(automatic?order.indexOf(p)+1:mode==='하루 뒤'?240:order.indexOf(p))
    if(beforeTurn?.(people,minute)===false)return
    const c=context(p,minute,random)
+   c.stepMinutes=step
    prepare(p,people,c)
    const choices=candidates(book,p,people,c)
+   if(choices.some(e=>!last.has(e.number)))opportunities[day]++
    for(const e of choices){
     eligible.add(e.number)
     if(count===1)assert.equal(e.other,undefined)
@@ -65,7 +70,7 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  const shares=counts.map(n=>100*n/(replies||1))
  const later=people.flatMap(p=>p.life.memories.filter(m=>m.number>=569&&m.number<=588)).length
  return {eligible,seen:new Set(last.keys()),people,shares,later,edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
-  recalls:notes.filter(n=>n.recalled!=null).length,count,total,kinds:last.size,missing,skipped,fresh,
+  recalls:notes.filter(n=>n.recalled!=null).length,count,total,kinds:last.size,missing,skipped,fresh,opportunities,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
 }
 // Construct prerequisites independently of the random run, including rare inputs.
@@ -192,15 +197,37 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--pace')){
+ const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ const days=Number(process.argv[process.argv.indexOf('--pace')+1]??30)
+ assert(Number.isSafeInteger(days)&&days>0)
+ console.log('# 진행 방식별 첫 발견 비교\n')
+ console.log('같은 다섯 명이 '+days+'일 동안 하루 뒤는 240분마다 전원, 분 단위는 매분 한 명씩 돌아가며 추첨합니다. 원고 추첨만 비교하며 등록 직후 행동, 개인 생활 소식과 저녁 후보는 제외합니다.\n')
+ console.log('| 시드 | 진행 | 추첨 | 첫 발견 | 최장 공백(일) | 마지막 발견일 |\n|---|---|---|---|---|---|')
+ for(const seed of [707,708])for(const mode of ['하루 뒤','분 단위']){
+  const {total,kinds,fresh}=run(5,seed,book,days,mode)
+  assert.equal(total,days*(mode==='하루 뒤'?30:1440))
+  assert.equal(fresh.reduce((a,b)=>a+b,0),kinds)
+  let longest=0,gap=0
+  for(const n of fresh){
+   gap=n?0:gap+1
+   longest=Math.max(gap,longest)
+  }
+  console.log('| '+[seed,mode,total,kinds,longest,fresh.findLastIndex(Boolean)+1].join(' | ')+' |')
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --pace '+days+'`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--long')){
  const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ const intervals=[]
  const size=Object.keys(book).length
  console.log('# 다섯 해 동안 무엇을 새로 봤을까\n')
  console.log(latestVolume+'집 '+size+'편으로 시드 706·707·708을 각각 1,825일 진행했습니다. 인물별 하루 여섯 번 추첨하며 자산과 재고를 제공했습니다. 같은 번호는 세계에서 처음 한 번만 셉니다. 연차별 숫자는 그해 새로 발견한 번호 수입니다.\n')
  console.log('| 인원 | 시드 | 1년 | 2년 | 3년 | 4년 | 5년 | 합계 | 14집부터 발견 | 두 경험을 이은 발견 | 3집 파생 발견 | 마지막 발견일 | 최장 공백(일) | 후보만 됨 | 후보 미진입 |')
  console.log('|---'.repeat(15)+'|')
  for(const count of [1,2,5])for(const seed of [706,707,708]){
-  const {eligible,seen,fresh,kinds}=run(count,seed,book,365*5)
+  const {eligible,seen,fresh,kinds,opportunities}=run(count,seed,book,365*5)
   const years=Array.from({length:5},(_,i)=>fresh.slice(i*365,(i+1)*365).reduce((a,b)=>a+b,0))
   assert.equal(years.reduce((a,b)=>a+b,0),kinds)
   let gap=0,longest=0
@@ -208,11 +235,22 @@ if(process.argv.includes('--long')){
    gap=n?0:gap+1
    longest=Math.max(longest,gap)
   }
+  for(let i=0;i<fresh.length;i++){
+   if(fresh[i])continue
+   const start=i
+   while(i<fresh.length&&!fresh[i])i++
+   if(i-start!==longest)continue
+   const draws=opportunities.slice(start,i)
+   intervals.push('| '+[count,seed,start+1,i,draws.filter(n=>!n).length,draws.filter(Boolean).length,draws.join(' · ')].join(' | ')+' |')
+  }
   const stories=[...seen].filter(n=>+n>=997).length
   const joined=[...seen].filter(n=>+n>=2797&&+n<=3156).length
   console.log('| '+[count,seed,...years,kinds,stories,joined,[...seen].filter(n=>+n>=3661).length,fresh.findLastIndex(Boolean)+1,longest,eligible.size-kinds,size-eligible.size].join(' | ')+' |')
  }
  console.log('\n후보만 됨은 조건이 맞았지만 한 번도 당첨되지 않은 번호입니다. 후보 미진입에는 앞 장면 미발견, 상대 부재, 시간대와 설정 등 여러 이유가 섞여 있습니다. 시뮬레이션의 미진입만으로 원고 오류를 판단할 수 없습니다. 공백은 해의 경계를 포함해 셉니다.\n')
+ console.log('## 최장 공백의 원인\n\n첫날을 1일로 세며 동률은 모두 표시합니다. 마지막 열은 각 날짜에 미발견 번호가 하나라도 포함된 추첨 횟수입니다. 하루 전체 추첨은 인원 × 6회입니다.\n')
+ console.log('| 인원 | 시드 | 시작일 | 종료일 | 새 후보 없음(일) | 있었지만 미당첨(일) | 일별 기회 |\n|---|---|---|---|---|---|---|')
+ console.log(intervals.join('\n')+'\n')
  console.log('재현 명령은 `node demo/simulate.mjs --long`입니다.')
  process.exit(0)
 }
