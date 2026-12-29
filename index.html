@@ -2431,28 +2431,56 @@ function storyArchive(p){
    if(firstDay[n]==null||!Number.isSafeInteger(minute)||minute<0||minute>world.tick)continue
    entries.push({minute,text:dailyScenes[n].text})
   }
-  if(entries.length)groups.push({entries,scene:dailyScenes[first],at:entries.at(-1).minute})
+  if(entries.length)groups.push({first,entries,scene:dailyScenes[first],at:entries.at(-1).minute})
  }
  if(!groups.length)return ''
- const rows=groups.sort((a,b)=>b.at-a.at).map(({scene,entries})=>{
-  const sources=scene.requires?.filter(n=>firstDay[n]!=null).map(n=>esc(dailyScenes[n].chapter))
-  const lead=sources?.length===2?'<p>앞 이야기 · '+sources.join(' / ')+'</p>':''
+ const known=new Set(groups.map(g=>g.first).filter(Boolean))
+ const children=new Map()
+ for(const {first,scene} of groups){
+  for(const parent of scene.requires??[]){
+   if(!known.has(parent))continue
+   if(!children.has(parent))children.set(parent,[])
+   children.get(parent).push(first)
+  }
+ }
+ function related(title,ids){
+  const buttons=(ids??[]).filter(id=>known.has(id)).map(id=>
+   '<button type="button" class="back" data-chapter="'+id+'">'+esc(dailyScenes[id].chapter)+'</button>')
+  return buttons.length?'<p class="related">'+title+' · '+buttons.join(' / ')+'</p>':''
+ }
+ const rows=groups.sort((a,b)=>b.at-a.at).map(({first,scene,entries})=>{
+  const lead=related('앞 이야기',scene.requires)
+  const later=related('이어진 이야기',children.get(first))
   const index=scene.action?storyThread(scene,p,world.people,world.tick):null
   const source=index!=null&&world.threads[index]?'<p>'+link('post/'+index,'원글 · '+esc(world.threads[index][1]),'back')+'</p>':''
-  return '<details class="chapter"><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
-   entries.map(e=>'<p><small>'+label(e.minute)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
+  return '<details class="chapter"'+(first?' id="chapter-'+first+'"':'')+'><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
+   entries.map(e=>'<p><small>'+label(e.minute)+'</small><br>'+esc(e.text)+'</p>').join('')+later+'</details>'
  }).join('')
  return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
   '<input type="search" aria-label="생활 이야기 검색" placeholder="제목, 내용, 도시로 찾기">'+
   '<small>기록 당시 도시 기준 · 최근에 이어진 순서</small>'+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
 }
+page.addEventListener('click',e=>{
+ const button=e.target.closest('#archive [data-chapter]')
+ if(!button)return
+ const target=document.getElementById('chapter-'+button.dataset.chapter)
+ if(!target)return
+ const search=$('#archive input')
+ if(target.hidden){
+  search.value=''
+  search.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+ target.open=true
+ target.querySelector('summary').focus({preventScroll:true})
+ target.scrollIntoView({block:'start'})
+})
 page.addEventListener('input',e=>{
  if(!e.target.matches('#archive input'))return
  const term=e.target.value.trim().toLowerCase()
  const archive=e.target.parentElement
  let found=false
  for(const item of archive.querySelectorAll('.chapter')){
-  item.hidden=!item.textContent.toLowerCase().includes(term)
+  item.hidden=!!term&&![...item.children].some(node=>!node.classList.contains('related')&&node.textContent.toLowerCase().includes(term))
   if(!item.hidden)found=true
  }
  archive.lastElementChild.hidden=found
