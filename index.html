@@ -1705,9 +1705,12 @@ function candidates(scenes,p,people,c){
  }
  return options
 }
-function choose(options,log,random=Math.random){
+function drawPool(options,log){
  const recent=log.slice(0,10)
- const available=options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+ return options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+}
+function choose(options,log,random=Math.random){
+ const available=drawPool(options,log)
  let value=random()*available.reduce((sum,e)=>sum+e.weight,0)
  return available.find(e=>(value-=e.weight)<0)??available.at(-1)
 }
