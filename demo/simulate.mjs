@@ -29,10 +29,13 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
   if(visits)visits(day+1).forEach((value,i)=>people[i].visit=value)
   const before=last.size
   opportunities.push(0)
-  for(let slot=0;slot<6;slot++)for(const p of order){
-   const minute=day*1440+slot*240+order.indexOf(p)
+  const automatic=mode==='분 단위'
+  const step=automatic?count:240
+  for(let slot=0;slot<1440/step;slot++)for(const p of order){
+   const minute=day*1440+slot*step+(automatic?order.indexOf(p)+1:mode==='하루 뒤'?240:order.indexOf(p))
    if(beforeTurn?.(people,minute)===false)return
    const c=context(p,minute,random)
+   c.stepMinutes=step
    prepare(p,people,c)
    const choices=candidates(book,p,people,c)
    if(choices.some(e=>!last.has(e.number)))opportunities[day]++
@@ -194,6 +197,27 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--pace')){
+ const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ const days=Number(process.argv[process.argv.indexOf('--pace')+1]??30)
+ assert(Number.isSafeInteger(days)&&days>0)
+ console.log('# 진행 방식별 첫 발견 비교\n')
+ console.log('같은 다섯 명이 '+days+'일 동안 하루 뒤는 240분마다 전원, 분 단위는 매분 한 명씩 돌아가며 추첨합니다. 원고 추첨만 비교하며 등록 직후 행동, 개인 생활 소식과 저녁 후보는 제외합니다.\n')
+ console.log('| 시드 | 진행 | 추첨 | 첫 발견 | 최장 공백(일) | 마지막 발견일 |\n|---|---|---|---|---|---|')
+ for(const seed of [707,708])for(const mode of ['하루 뒤','분 단위']){
+  const {total,kinds,fresh}=run(5,seed,book,days,mode)
+  assert.equal(total,days*(mode==='하루 뒤'?30:1440))
+  assert.equal(fresh.reduce((a,b)=>a+b,0),kinds)
+  let longest=0,gap=0
+  for(const n of fresh){
+   gap=n?0:gap+1
+   longest=Math.max(gap,longest)
+  }
+  console.log('| '+[seed,mode,total,kinds,longest,fresh.findLastIndex(Boolean)+1].join(' | ')+' |')
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --pace '+days+'`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--long')){
  const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
  const intervals=[]
