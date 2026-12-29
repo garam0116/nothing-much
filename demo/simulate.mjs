@@ -30,10 +30,11 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
   const before=last.size
   opportunities.push(0)
   odds.push({count:0,all:0,expected:0})
-  const automatic=mode==='분 단위'
+  const pace=typeof mode==='function'?mode(day+1):mode
+  const automatic=pace==='분 단위'
   const step=automatic?count:240
   for(let slot=0;slot<1440/step;slot++)for(const p of order){
-   const minute=day*1440+slot*step+(automatic?order.indexOf(p)+1:mode==='하루 뒤'?240:order.indexOf(p))
+   const minute=day*1440+slot*step+(automatic?order.indexOf(p)+1:pace==='하루 뒤'?240:order.indexOf(p))
    if(beforeTurn?.(people,minute)===false)return
    const c=context(p,minute,random)
    c.stepMinutes=step
@@ -212,6 +213,29 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--replay')){
+ const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ console.log('# 같은 세계에서 공백 직전까지 돌아가면\n')
+ console.log('5년 보고서의 두 최장 공백을 골랐습니다. 첫날부터 공백 전날까지 원래 시드와 추첨 간격을 그대로 재현하고 다음 9일만 진행 방식을 바꿨습니다. 비교 기준은 인물별 시각을 1분씩 벌린 기존 실험입니다. 하루 뒤는 네 시간마다 다섯 명이 동시에, 분 단위는 매분 한 명씩 추첨합니다. 개인 소식은 제외했습니다.\n')
+ console.log('| 시드 | 시작일 | 전날까지 첫 발견 | 진행 | 추첨 | 일별 첫 발견 | 합계 |\n|---|---|---|---|---|---|---|')
+ for(const [seed,start] of [[707,1724],[708,1798]]){
+  let prefix
+  for(const name of ['기준','하루 뒤','분 단위']){
+   const {fresh,total}=run(5,seed,book,start+8,day=>day<start?'기준':name)
+   const before=fresh.slice(0,start-1),span=fresh.slice(start-1)
+   prefix??=before
+   assert.deepEqual(before,prefix)
+   assert.equal(span.length,9)
+   if(name==='기준')assert(span.every(n=>n===0))
+   const draws=total-30*(start-1)
+   assert.equal(draws,9*(name==='분 단위'?1440:30))
+   const sum=values=>values.reduce((a,b)=>a+b,0)
+   console.log('| '+[seed,start,sum(before),name,draws,span.join(' · '),sum(span)].join(' | ')+' |')
+  }
+ }
+ console.log('\n공백이 발생한 구간을 사후에 선택했으므로 진행 방식의 일반적인 효과로 해석할 수 없습니다. 재현 명령은 `node demo/simulate.mjs --replay`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--pace')){
  const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
  const days=Number(process.argv[process.argv.indexOf('--pace')+1]??30)
