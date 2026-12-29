@@ -182,9 +182,14 @@ body.done .layout{display:block}
 }
 </style>
 <style>
-#backup{margin:10px 0;padding:10px;background:var(--paper);border:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
-#backup summary{cursor:pointer;color:var(--accent)}
-#backup textarea{display:block;width:100%;box-sizing:border-box;font-size:16px;margin:8px 0}
+.save-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;color:var(--accent);font-size:13px}
+#storage{word-break:keep-all;overflow-wrap:anywhere}
+#backup{border:0;flex:none}
+#backup summary{cursor:pointer;font-size:13px;white-space:nowrap;width:fit-content;margin-left:auto;padding:9px 0}
+#backup summary:hover{text-decoration:underline}
+.save-row:has(#backup[open]){display:block}
+.save-row:has(#backup[open]) #storage{float:left;max-width:calc(100% - 136px);padding-top:9px}
+.backup-panel{clear:both;padding:12px;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:14px;overflow-wrap:anywhere}
 #backup select,#backup input,#backup button{max-width:100%;margin:4px 0;min-height:38px}
 #backup output{display:block;white-space:pre-line;margin:8px 0}
 #account{margin:10px 0;padding:10px;background:var(--paper);font-size:14px;overflow-wrap:anywhere}#accountPanel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}#accountPanel>*{max-width:100%}#accountPanel form{padding:0;display:grid;gap:8px}#accountPanel input{max-width:100%;min-width:0}
@@ -303,8 +308,11 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 <div id="page" tabindex="-1"></div>
 <footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="day">하루 뒤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
 </div>
+<div class="save-row">
+<span id="storage" role="status"></span>
 <details id="backup" hidden>
-<summary>저장 파일 관리</summary>
+<summary>백업과 이어하기</summary>
+<div class="backup-panel">
 <p>이 브라우저에 자동 저장됩니다. 기기를 바꾸거나 사이트 데이터를 지우기 전에 사진과 기록이 담긴 JSON 파일을 내려받으세요.</p>
 <button id="saveBackup">저장 파일 다운로드</button>
 <label for="backupFile">저장 파일 불러오기</label>
@@ -312,10 +320,12 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 <button id="undoBackup" hidden>교체 전 기록 확인</button>
 <output id="backupInfo" role="status"></output>
 <button id="applyBackup" hidden>이 기록으로 교체</button>
+</div>
 </details>
+</div>
 <div class="bottom"><label>글꼴 <select id="font"><option value="Galmuri">갈무리 11</option><option value="Mona">모나 (설치 시)</option><option value="sans-serif">기본 고딕</option></select></label>
 <button id="world" hidden>이전 기록 열기</button></div>
-<div class="bottom"><span id="storage" role="status"></span><span id="fontInfo" role="status"></span></div>
+<div class="bottom" id="fontInfo" role="status"></div>
 </main>
 <dialog aria-labelledby="editorTitle">
 <header><b id="editorTitle">인명부</b><button id="cancel">닫기 ×</button></header>
