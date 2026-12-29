@@ -55,6 +55,9 @@ function setupBackup(){
     const s=p.life
     check(p.id===i&&typeof p.name==='string'&&typeof p.home==='string'&&typeof p.action==='string')
     check(p.customZone==null||typeof p.customZone==='string')
+    check(s.residences==null||Array.isArray(s.residences)&&s.residences.every((r,j,list)=>
+     object(r)&&typeof r.home==='string'&&r.home.trim()&&typeof r.customZone==='string'&&
+     Number.isSafeInteger(r.until)&&r.until>=(p.joined??0)&&r.until<=tick&&(!j||r.until>list[j-1].until)))
     check(s.diary==null||Array.isArray(s.diary)&&s.diary.length<=40&&s.diary.every(e=>minute(e.at)&&typeof e.text==='string'))
     check(s.pendingEpisode==null||minute(s.pendingEpisode.due)&&typeof s.pendingEpisode.next==='string')
     check(s.episodeDates==null||object(s.episodeDates)&&Object.values(s.episodeDates).every(minute))

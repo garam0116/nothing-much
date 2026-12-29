@@ -41,6 +41,9 @@ const html=fs.readFileSync('index.html','utf8')
    person(0)['자산']='옛 기록'
    advanceSlots(180);paused=true
    const actor=world.people[0]
+   const next={home:'서울, 대한민국',customZone:''}
+   rememberResidence(actor,next,world.tick)
+   Object.assign(actor,next)
    for(const number of [997,1357,2797]){
     if(actor.life.last[number]!=null)continue
     const c={minute:world.tick,hour:9}
@@ -65,6 +68,7 @@ const html=fs.readFileSync('index.html','utf8')
    const actor=person(0)
    return [actor.assets,actor.talent,actor.priority,actor['자산'],actor.life.diary.length>=2]
   }),['부유','손재주','오래 쓰기','옛 기록',true])
+  assert.deepEqual(await phone.evaluate(()=>[world.tick,world.tick+1].map(t=>residenceAt(person(0),t).home)),['케임브리지, 영국','서울, 대한민국'])
   await phone.evaluate(()=>openEditor(person(0)))
   await phone.evaluate(()=>document.querySelectorAll('form details').forEach(d=>d.open=true))
   assert.equal(await phone.inputValue('[name=talent]'),'손재주')

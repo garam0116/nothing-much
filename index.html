@@ -2161,6 +2161,9 @@ function setupBackup(){
     const s=p.life
     check(p.id===i&&typeof p.name==='string'&&typeof p.home==='string'&&typeof p.action==='string')
     check(p.customZone==null||typeof p.customZone==='string')
+    check(s.residences==null||Array.isArray(s.residences)&&s.residences.every((r,j,list)=>
+     object(r)&&typeof r.home==='string'&&r.home.trim()&&typeof r.customZone==='string'&&
+     Number.isSafeInteger(r.until)&&r.until>=(p.joined??0)&&r.until<=tick&&(!j||r.until>list[j-1].until)))
     check(s.diary==null||Array.isArray(s.diary)&&s.diary.length<=40&&s.diary.every(e=>minute(e.at)&&typeof e.text==='string'))
     check(s.pendingEpisode==null||minute(s.pendingEpisode.due)&&typeof s.pendingEpisode.next==='string')
     check(s.episodeDates==null||object(s.episodeDates)&&Object.values(s.episodeDates).every(minute))
@@ -2252,15 +2255,27 @@ const icons={
  mail:'M0 3h16v11H0zM2 7v5h12V7h-2v2h-2v1H6V9H4V7zM3 5v1h2v1h2v1h2V7h2V6h2V5z'
 }
 const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
+// Edits happen after the events already recorded at this tick. A second
+// edit in the same minute has no intervening events to reassign.
+function rememberResidence(p,next,minute){
+ if(p.home===next.home&&(p.customZone||'')===(next.customZone||''))return
+ const history=p.life.residences??=[]
+ if(history.at(-1)?.until===minute)return
+ history.push({until:minute,home:p.home,customZone:p.customZone||''})
+}
+function residenceAt(p,minute){
+ if(minute==null)return p
+ return p.life?.residences?.find(place=>minute<=place.until)??p
+}
 function stamp(minute,id){
  const date=new Date(worldStart()+minute*60000)
- const home=person(id).home,zone=zoneFor(home,person(id).customZone)
+ const {home,customZone}=residenceAt(person(id),minute),zone=zoneFor(home,customZone)
  const city=esc(home.split(/[,，]/)[0].trim())
  const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(',','')
  const kst='한국 '+format('Asia/Seoul')
  const time=`<time class="stamp" datetime="${date.toISOString()}">${kst}</time>`
- if(!zone)return time+' <small>현지 시각 미지원</small>'
+ if(!zone)return time+' <small>'+city+' · 현지 시각 미지원</small>'
  return `<button type="button" class="stamp-toggle" aria-pressed="false" title="작성자 현지 시각 전환" data-kst="${kst}" data-local="${city} ${format(zone)}">${time}</button>`
 }
 const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute,id)}</div>`
@@ -2289,8 +2304,10 @@ function local(p,t=world.tick){
  return localClock(p.home,t,p.customZone,worldStart())?.time??''
 }
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
-function row(p,event,home=p.home.split(/[,，]/)[0]){
- const t=local(p,event?.at)
+function row(p,event,home){
+ const place=residenceAt(p,event?.at)
+ home??=place.home.split(/[,，]/)[0]
+ const t=local(place,event?.at)
  return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(home)}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
 }
 const add=()=>link('new','＋ 사람 등록')
@@ -2298,8 +2315,8 @@ const roster=()=>heading('people','사람들 · '+world.people.length,add())+wor
 const historyRows=(events)=>events.map(e=>row(person(e.id),e)).join('')
 let query=''
 function newsRow(event){
- const p=person(event.id), t=local(p,event.at), age=world.tick-event.at
- return `<div class="item news"><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
+ const p=residenceAt(person(event.id),event.at), t=local(p,event.at), age=world.tick-event.at
+ return `<div class="item news"><div class="meta">${author(event.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
 }
 function profileSummary(p){
  return [p.age&&'만 '+p.age+'세',p.mbti,p.hobbies?.length&&'취미 · '+p.hobbies,p.bio].filter(Boolean).join(' · ')
@@ -2377,8 +2394,14 @@ function relationships(p){
 function storyArchive(p){
  const {firstDay}=p.life
  const groups=hobbyArchive(p.life,world.tick)
- const date=new Intl.DateTimeFormat('ko-KR',{timeZone:zoneFor(p.home,p.customZone)??'Asia/Seoul',
-  year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const dates=new Map()
+ function label(minute){
+  const {home,customZone}=residenceAt(p,minute)
+  const zone=zoneFor(home,customZone),timeZone=zone??'Asia/Seoul'
+  if(!dates.has(timeZone))dates.set(timeZone,new Intl.DateTimeFormat('ko-KR',{timeZone,
+   year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}))
+  return esc(home)+' · '+dates.get(timeZone).format(worldStart()+minute*60000)+(zone?'':' (한국 시각)')
+ }
  for(let first=997;dailyScenes[first];first+=6){
   const entries=[]
   for(let n=first;n<first+6;n++){
@@ -2395,11 +2418,11 @@ function storyArchive(p){
   const index=scene.action?storyThread(scene,p,world.people,world.tick):null
   const source=index!=null&&world.threads[index]?'<p>'+link('post/'+index,'원글 · '+esc(world.threads[index][1]),'back')+'</p>':''
   return '<details class="chapter"><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
-   entries.map(e=>'<p><small>'+date.format(worldStart()+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
+   entries.map(e=>'<p><small>'+label(e.minute)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
  }).join('')
  return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
-  '<input type="search" aria-label="생활 이야기 검색" placeholder="제목이나 내용으로 찾기">'+
-  `<small>${zoneFor(p.home,p.customZone)?'현재 도시':'한국 시각'} 기준 · 최근에 이어진 순서</small>`+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
+  '<input type="search" aria-label="생활 이야기 검색" placeholder="제목, 내용, 도시로 찾기">'+
+  '<small>기록 당시 도시 기준 · 최근에 이어진 순서</small>'+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
 }
 page.addEventListener('input',e=>{
  if(!e.target.matches('#archive input'))return
@@ -2620,6 +2643,7 @@ form.onsubmit=e=>{
  p.today=calendar().key
  if(editing){
   if(editing.photo!==photo){editing.life.photoChanged=true;URL.revokeObjectURL(editing.photo)}
+  rememberResidence(editing,p,world.tick)
   Object.assign(editing,p)
  }else{
   editing={...p,joined:world.tick,id:world.people.length,life:life()}
