@@ -2228,6 +2228,19 @@ function setupBackup(){
    })
   }
  }
+ // Show the same personal world on both sides, even if a legacy roster
+ // happened to be on screen when the file was made.
+ function summary(ws){
+  const {people,threads,tick,start}=ws[1]
+  const photos=people.filter(p=>p.photo).length
+  const replies=threads.reduce((n,t)=>n+t[3].length,0)
+  const memories=people.reduce((n,p)=>n+p.life.memories.length,0)
+  const when=people.length?new Date((start??epoch)+tick*60000).toLocaleString('ko-KR',{
+   timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  })+' (한국 시각)':'아직 시작하지 않음'
+  const legacy=ws[0].people.some(p=>p.joined!=null||p.today!=null)?' · 이전 인명부 포함':''
+  return when+'\n인물 '+people.length+'명 · 사진 '+photos+'장 · 게시글 '+threads.length+'건 · 댓글 '+replies+'건 · 관계 기억 '+memories+'건'+legacy
+ }
  async function preview(read){
   const ticket=reset('백업을 확인하고 있습니다.')
   try{
@@ -2239,8 +2252,9 @@ function setupBackup(){
    check(checksum(data)===crc,'데이터가 손상되었습니다. 원본을 다시 복사해 주세요.')
    validate(data)
    if(ticket!==generation)return
-   const counts=ws=>'인물 '+ws[1].people.length+'명'+(ws[0].people.some(p=>p.joined!=null||p.today!=null)?' · 이전 버전 인명부 포함':'')
-   info.textContent='현재　'+counts(worlds)+'\n백업　'+counts(data.worlds)+'\n'+new Date(data.at).toLocaleString('ko-KR')+' · '+(data.paused?'일시 정지':'생활 중')+'\n교체 직전의 브라우저 기록은 한 번만 보관합니다.'
+   info.textContent='현재 게임　'+summary(worlds)+'\n\n불러올 게임　'+summary(data.worlds)+
+    '\n\n파일 저장 시각　'+new Date(data.at).toLocaleString('ko-KR')+' (기기 시각) · '+(data.paused?'일시 정지':'생활 중')+
+    '\n교체 직전의 브라우저 기록은 한 번만 보관합니다.'
    candidate=data
    apply.hidden=false
   }catch(e){
