@@ -243,7 +243,10 @@ if(process.argv.includes('--pace')){
  console.log('# 진행 방식별 첫 발견 비교\n')
  console.log('같은 다섯 명이 '+days+'일 동안 하루 뒤는 240분마다 전원, 분 단위는 매분 한 명씩 돌아가며 추첨합니다. 원고 추첨만 비교하며 등록 직후 행동, 개인 생활 소식과 저녁 후보는 제외합니다.\n')
  console.log('| 시드 | 진행 | 추첨 | 첫 발견 | 최장 공백(일) | 마지막 발견일 |\n|---|---|---|---|---|---|')
- for(const seed of [707,708])for(const mode of ['하루 뒤','분 단위']){
+ const seeds=process.argv.includes('--seed')?[Number(process.argv[process.argv.indexOf('--seed')+1])]:[707,708]
+ assert(seeds.every(Number.isSafeInteger))
+ const annual=[]
+ for(const seed of seeds)for(const mode of ['하루 뒤','분 단위']){
   const {total,kinds,fresh}=run(5,seed,book,days,mode)
   assert.equal(total,days*(mode==='하루 뒤'?30:1440))
   assert.equal(fresh.reduce((a,b)=>a+b,0),kinds)
@@ -253,8 +256,16 @@ if(process.argv.includes('--pace')){
    longest=Math.max(gap,longest)
   }
   console.log('| '+[seed,mode,total,kinds,longest,fresh.findLastIndex(Boolean)+1].join(' | ')+' |')
+  if(days===1825){
+   const years=Array.from({length:5},(_,i)=>fresh.slice(i*365,(i+1)*365).reduce((a,b)=>a+b,0))
+   annual.push('| '+[seed,mode,...years].join(' | ')+' |')
+  }
  }
- console.log('\n재현 명령은 `node demo/simulate.mjs --pace '+days+'`입니다.')
+ if(annual.length){
+  console.log('\n| 시드 | 진행 | 1년 | 2년 | 3년 | 4년 | 5년 |\n|---|---|---|---|---|---|---|')
+  console.log(annual.join('\n'))
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --pace '+days+(seeds.length===1?' --seed '+seeds[0]:'')+'`입니다.')
  process.exit(0)
 }
 if(process.argv.includes('--long')){
