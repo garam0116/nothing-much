@@ -20,7 +20,7 @@ const restored=JSON.parse(JSON.stringify(person))
 restored.assets='빠듯'
 assert.equal(personalEpisode(restored,1439),undefined)
 assert.match(personalEpisode(restored,1440),/뒷바퀴/)
-assert.equal(personalEpisode(restored,1441),undefined)
+assert.equal(personalEpisode(restored,1441,()=>.5),undefined)
 assert.match(lifeEpisodes({assets:'빠듯'})[0].text,/끌고/)
 assert.match(lifeEpisodes({assets:'부유'})[0].text,/출장/)
 assert.match(lifeEpisodes({assets:'부유',allowance:'적음'})[0].text,/끌고/)
@@ -50,3 +50,22 @@ for(const [city,season] of [['시드니, 호주','겨울'],['런던, 영국','�
  assert.match(personalEpisode({home:city,life:life()},0,()=>0),new RegExp(season))
 }
 console.log('도시, 생활 설정, 자산·소지품, 연습, 계절, 후속 소식 OK')
+
+const newcomer={joined:360,life:life()}
+assert(!Object.values(livingFields).flat().some(([key])=>key==='hobbies'))
+assert.equal(personalEpisode(newcomer,1799,()=>0),undefined)
+assert.equal(personalEpisode(newcomer,1800,()=>.2),undefined)
+const saved=JSON.parse(JSON.stringify(newcomer))
+assert.equal(personalEpisode(saved,1801,()=>0),undefined)
+assert.match(personalEpisode(saved,3240,()=>0),/독서/)
+assert.equal(saved.hobbies,'독서')
+personalEpisode(saved,4680,()=>.1)
+assert.equal(saved.hobbies,'독서')
+const legacy={life:life(),hobbies:'사진'}
+personalEpisode(legacy,1440,()=>0)
+assert.equal(legacy.hobbies,'사진')
+const winter=Date.UTC(2026,11,31,15,30)
+assert.equal(localClock(home,0,'',winter).time,'15:30')
+assert.equal(context({home:'서울, 대한민국'},0,()=>0,winter).hour,0)
+assert.match(personalEpisode({home:'런던, 영국',life:life()},0,()=>0,winter),/겨울/)
+console.log('취미 자동 등록, 중복 방지, 기존 취미 보존, 새 시작 시각 OK')

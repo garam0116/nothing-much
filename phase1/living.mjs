@@ -1,7 +1,7 @@
 // Only explicit settings affect the simulation. Legacy notes remain private.
 const livingFields={
- '직업과 생활':[['job','직업','회사원|서점 직원|제과점 직원'],['hobbies','취미','독서|기타|작곡|요리|사진|그림|자전거|운동']],
- '경제 상황과 주거':[
+ '직업 · 경제 상황과 주거':[
+  ['job','직업','회사원|서점 직원|제과점 직원'],
   ['assets','자산','매우 부족|빠듯|보통|여유|부유|초부유'],['income','소득','없음|불규칙|안정적|고소득'],
   ['allowance','월 여윳돈','거의 없음|적음|보통|넉넉함'],['spending','소비 성향','절약형|계획형|충동형|과시형'],
   ['housing','주거','기숙사|월세|자가|저택']],

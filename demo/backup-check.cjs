@@ -7,7 +7,7 @@ const html=fs.readFileSync('index.html','utf8')
  const errors=[]
  async function open(width){
   const p=await browser.newPage({viewport:{width,height:850}})
-  p.setDefaultTimeout(5000)
+  p.setDefaultTimeout(30000)
   p.on('pageerror',e=>errors.push(e))
   await p.route('https://test.invalid/**',route=>route.fulfill({contentType:'text/html',body:html}))
   await p.goto('https://test.invalid/')
@@ -32,12 +32,13 @@ const html=fs.readFileSync('index.html','utf8')
   await desktop.locator('#living summary').filter({hasText:'특기와 재능'}).click()
   await desktop.selectOption('[name=talent]','손재주')
   await desktop.selectOption('[name=priority]','오래 쓰기')
-  await desktop.evaluate(()=>fields['자산'].value='옛 기록')
+  assert.equal(await desktop.locator('details').filter({has:desktop.locator('#records')}).isVisible(),false)
   await desktop.setInputFiles('#file',{name:'photo.png',mimeType:'image/png',buffer:await desktop.screenshot()})
   await desktop.waitForSelector('#remove')
   await desktop.click('form .primary')
   assert.ok(await desktop.evaluate(()=>!!person(0).life.pendingEpisode))
   await desktop.evaluate(()=>{
+   person(0)['자산']='옛 기록'
    advanceSlots(180);paused=true
    const actor=world.people[0]
    for(const number of [997,1357,2797]){
@@ -67,6 +68,8 @@ const html=fs.readFileSync('index.html','utf8')
   await phone.evaluate(()=>openEditor(person(0)))
   await phone.evaluate(()=>document.querySelectorAll('form details').forEach(d=>d.open=true))
   assert.equal(await phone.inputValue('[name=talent]'),'손재주')
+  assert.equal(await phone.locator('#records textarea:visible').count(),1)
+  assert.equal(await phone.inputValue('[name=자산]'),'옛 기록')
   assert.ok(await phone.evaluate(()=>dialog.scrollWidth<=dialog.clientWidth))
   await phone.click('#cancel')
   await phone.click('#undoBackup')

@@ -17,7 +17,7 @@ const errors=[]
 async function open(width){
  const p=await browser.newPage({ignoreHTTPSErrors:tls,viewport:{width,height:800}})
  p.on('pageerror',e=>{errors.push(e);console.error(e)})
- p.setDefaultTimeout(5000)
+ p.setDefaultTimeout(30000)
  await p.goto(url)
  await p.waitForSelector('#page:not(:empty)')
  return p

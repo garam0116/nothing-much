@@ -35,7 +35,6 @@ canvas{width:100%;height:100%;image-rendering:pixelated}
 text-shadow:2px 2px #24548b,-2px -2px #24548b,2px -2px #24548b,-2px 2px #24548b,0 5px #24548b}
 nav{gap:0;border-block:1px solid var(--accent);background:var(--tint)}
 nav button{flex:0 1 131px;padding:10px 0;border:0;border-right:1px solid var(--line);background:transparent}
-nav small{margin-left:auto;padding:0 16px}
 #page{padding:20px}
 .columns{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start}
 h2,.title{color:var(--accent);font-size:16px}
@@ -104,7 +103,6 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 @media(max-width:830px){
  .columns{grid-template-columns:minmax(0,1fr)}
  main{max-width:620px;margin:8px auto}
- nav small{display:none}
  nav button{flex:auto;font-size:13px;white-space:nowrap}nav svg{margin-right:3px;width:14px}
  #page{padding:10px}
  .banner{height:100px}

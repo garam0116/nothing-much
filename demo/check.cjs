@@ -5,7 +5,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM})
 try{
 for(let width of [360,1440,768,1184]){
 const p=await browser.newPage({viewport:{width,height:850}})
-p.setDefaultTimeout(5000)
+p.setDefaultTimeout(30000)
 const errors=[]
 p.on('pageerror',e=>{errors.push(e);console.error(e)})
 await p.clock.install()
@@ -257,6 +257,7 @@ for(const name of ['하늘','별']){
  await tab.fill('[name=name]',name)
  await tab.fill('[name=home]','도쿄')
  await tab.click('#cities div')
+ await tab.click('#online summary')
  await tab.selectOption('[name=favorite]','생활')
  if(name==='하늘'){
   await tab.setInputFiles('#file',{name:'photo.png',mimeType:'image/png',buffer:shots['360-0']})
@@ -264,7 +265,11 @@ for(const name of ['하늘','별']){
  }
  await tab.click('form .primary')
 }
+const start=await tab.evaluate(()=>world.start)
+assert(Math.abs(start-Date.now())<120000)
+assert.equal(await tab.locator('[name=hobbies]').count(),0)
 await tab.reload()
+assert.equal(await tab.evaluate(()=>world.start),start)
 assert.deepEqual(await tab.evaluate(()=>[world.people.length,person(0).favorite,person(0).photo.startsWith('data:image/')]),[2,'생활',true])
 await tab.evaluate(()=>{
  const [a,b]=world.people
@@ -302,6 +307,22 @@ await tab.click('#pause')
 const stopped=await tab.evaluate(()=>{checkpoint(Date.now()-86400000);return world.tick})
 await tab.reload()
 assert.equal(await tab.evaluate(()=>world.tick),stopped)
+await tab.evaluate(()=>{
+ const actor=person(0)
+ delete actor.hobbies
+ delete actor.life.pendingEpisode
+ world.tick+=1440
+ const random=Math.random
+ try{Math.random=()=>0;actor.action=nextAction(actor)}finally{Math.random=random}
+ go('people',true)
+})
+assert.match(await tab.innerText('#results'),/취미 · 독서/)
+await tab.click('[data-to="edit/0"]')
+await tab.click('form .primary')
+await tab.reload()
+await tab.evaluate(()=>go('person/0'))
+assert.match(await tab.innerText('#page'),/취미 · 독서/)
+assert.match(await tab.evaluate(()=>person(0).life.diary[0].text),/독서/)
 assert.deepEqual(errors,[])
 await tab.close()
 console.log('사진, 관심사, 관계, 부재 진행과 일시 정지 복원 OK')

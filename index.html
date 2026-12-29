@@ -211,7 +211,6 @@ canvas{width:100%;height:100%;image-rendering:pixelated}
 text-shadow:2px 2px #24548b,-2px -2px #24548b,2px -2px #24548b,-2px 2px #24548b,0 5px #24548b}
 nav{gap:0;border-block:1px solid var(--accent);background:var(--tint)}
 nav button{flex:0 1 131px;padding:10px 0;border:0;border-right:1px solid var(--line);background:transparent}
-nav small{margin-left:auto;padding:0 16px}
 #page{padding:20px}
 .columns{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start}
 h2,.title{color:var(--accent);font-size:16px}
@@ -280,7 +279,6 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 @media(max-width:830px){
  .columns{grid-template-columns:minmax(0,1fr)}
  main{max-width:620px;margin:8px auto}
- nav small{display:none}
  nav button{flex:auto;font-size:13px;white-space:nowrap}nav svg{margin-right:3px;width:14px}
  #page{padding:10px}
  .banner{height:100px}
@@ -370,10 +368,10 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 <label class="row">성적 끌림<select name="attraction"><option>미정</option><option>유성애</option><option>무성애</option><option>회색무성애</option><option>데미섹슈얼</option></select></label>
 <small>연애 사건은 아직 없습니다. 나이를 모르거나 한쪽만 성인이면 연애를 보류합니다.</small>
 </details>
-<label>게시판 관심사<select name="favorite"><option value="">두루 봅니다</option><option>생활</option><option>음식</option><option>여행</option><option>자연</option><option>문화</option></select></label><details id="personality"><summary>성격　<small>유형을 고른 뒤 직접 조절할 수 있어요.</small></summary>
+<details id="personality"><summary>성격　<small>유형을 고른 뒤 직접 조절할 수 있어요.</small></summary>
 <label class="row">MBTI<select name="mbti"><option value="">직접 설정</option></select></label>
 </details>
-<details id="online"><summary>게시판 습관　<small>성격과 따로 설정합니다.</small></summary></details>
+<details id="online"><summary>게시판 습관</summary><label class="row">관심 주제<select name="favorite"><option value="">두루 봅니다</option><option>생활</option><option>음식</option><option>여행</option><option>자연</option><option>문화</option></select></label></details>
 <div id="living"></div>
 <details><summary>개인 메모 <small>기존 기록 보관 · 소식에 사용하지 않아요</small></summary>
 <div id="records"></div>
@@ -720,8 +718,8 @@ function countryName(value){
 
 // Only explicit settings affect the simulation. Legacy notes remain private.
 const livingFields={
- '직업과 생활':[['job','직업','회사원|서점 직원|제과점 직원'],['hobbies','취미','독서|기타|작곡|요리|사진|그림|자전거|운동']],
- '경제 상황과 주거':[
+ '직업 · 경제 상황과 주거':[
+  ['job','직업','회사원|서점 직원|제과점 직원'],
   ['assets','자산','매우 부족|빠듯|보통|여유|부유|초부유'],['income','소득','없음|불규칙|안정적|고소득'],
   ['allowance','월 여윳돈','거의 없음|적음|보통|넉넉함'],['spending','소비 성향','절약형|계획형|충동형|과시형'],
   ['housing','주거','기숙사|월세|자가|저택']],
@@ -973,7 +971,7 @@ for(const [title,rows] of Object.entries(livingFields)){
    input.maxLength=40
   }
  }
- el('small',group,title==='경제 상황과 주거'?'월 여윳돈을 지정하면 자산과 소득으로 추정한 금액보다 우선합니다.':
+ el('small',group,title.includes('경제 상황')?'월 여윳돈을 지정하면 자산과 소득으로 추정한 금액보다 우선합니다.':
   title==='지난 일과 꿈'?'개인 소식에만 사용합니다. 비밀은 게시판에 올리지 않습니다.':'선택한 항목은 생활 소식에 반영됩니다.')
 }
 for(const title of ['자산','특기·재능·가치관','체중·혈액형','출생지·언어','이상형','가족·주변 사람','지난 일·비밀·꿈']){
@@ -1021,6 +1019,12 @@ function load(index,clear=false){
  form.reset()
 
  const values=presets[index]
+ const records=$('#records')
+ for(const memo of records.querySelectorAll('textarea')){
+  memo.parentElement.hidden=!values[memo.name]
+  memo.disabled=memo.parentElement.hidden
+ }
+ records.closest('details').hidden=!records.querySelector('textarea:enabled')
  month.value=values.month||''
  days()
  for(const field of form.elements){
@@ -1836,16 +1840,16 @@ function zoneFor(home,custom){
  return timeZones.get(city+', '+country)??timeZones.get(country)
 }
 const clocks=new Map()
-function localClock(home,minute,custom){
+function localClock(home,minute,custom,start=epoch){
  const zone=zoneFor(home,custom)
  if(!zone)return null
  if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
- const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
+ const [weekday,time]=clocks.get(zone).format(start+minute*60000).split(' ')
  return {weekday,time}
 }
 // Prototype only. Sample activities and weather, never invent old memories.
-function context(p,minute,random=Math.random){
- const clock=localClock(p.home,minute,p.customZone)??localClock('서울, 대한민국',minute)
+function context(p,minute,random=Math.random,start=epoch){
+ const clock=localClock(p.home,minute,p.customZone,start)??localClock('서울, 대한민국',minute,undefined,start)
  const chance=rate=>random()<rate
  const hour=Number(clock.time.slice(0,2)),day=Math.floor(minute/1440)
  const rain=day%5===2
@@ -1861,20 +1865,42 @@ function context(p,minute,random=Math.random){
   ...p.resources}
 }
 
+const hobbies={
+ 독서:'잠들기 전 한 장씩 읽다가 독서가 취미가 됐습니다.',
+ 기타:'코드 두 개로 칠 수 있는 곡을 찾았습니다. 기타 연주가 새 취미가 됐습니다.',
+ 작곡:'흥얼거리던 가락에 제목을 붙였습니다. 작곡이 취미가 됐습니다.',
+ 요리:'주말마다 새 레시피를 하나씩 따라 하다 요리가 취미가 됐습니다.',
+ 사진:'같은 골목을 매일 다른 시간에 찍습니다. 사진 촬영이 취미가 됐습니다.',
+ 그림:'영수증 뒷면마다 고양이를 그리다 그림이 취미가 됐습니다.',
+ 자전거:'강변을 따라 한 바퀴 도는 자전거 타기가 취미가 됐습니다.',
+ 운동:'아침마다 공원을 두 바퀴씩 돌다 운동이 취미가 됐습니다.'
+}
+function discoverHobby(p,minute,random){
+ const day=Math.floor((minute-(p.joined??0))/1440)
+ if(p.hobbies?.length||day<1||day<=(p.life.hobbyCheckDay??0))return
+ p.life.hobbyCheckDay=day
+ if(random()>=.2)return
+ const keys=Object.keys(hobbies)
+ p.hobbies=keys[Math.floor(random()*keys.length)]
+ return hobbies[p.hobbies]
+}
+
 // A private episode occupies at most one slot a day. The follow-up is fixed
 // at the first action so a later change of budget cannot rewrite the past.
-function personalEpisode(p,minute,random=Math.random){
+function personalEpisode(p,minute,random=Math.random,start=epoch){
  const state=p.life
  const pending=state.pendingEpisode
- if(pending){
-  if(minute<pending.due)return
+ if(pending&&minute>=pending.due){
   delete state.pendingEpisode
   state.episodeAt=minute
   return pending.next
  }
+ const hobby=discoverHobby(p,minute,random)
+ if(hobby)return hobby
+ if(pending)return
  if(minute-(state.episodeAt??-Infinity)<1440)return
  const latitude=cityInfo.get(p.home)?.latitude
- const month=new Date(epoch+minute*60000).getUTCMonth()
+ const month=new Date(start+minute*60000).getUTCMonth()
  const season=latitude==null?null:Math.abs(latitude)<24?'열대':
   ['겨울','봄','여름','가을'][Math.floor(((month+1+(latitude<0?6:0))%12)/3)]
  const options=lifeEpisodes(p,minute,season).filter(row=>minute-(state.episodeDates?.[row.key]??-Infinity)>=43200)
@@ -2026,6 +2052,9 @@ async function startAccount(){
  }catch(e){syncFailure(e)}
 }
 
+function validStart({start,tick}){
+ return start==null||Number.isSafeInteger(start)&&start>=0&&start+tick*60000<8.63e15
+}
 // Only game state crosses devices. No cookies, server credentials or storage keys.
 function setupBackup(){
  const panel=$('#backup'),info=$('#backupInfo')
@@ -2065,6 +2094,7 @@ function setupBackup(){
   const object=x=>x&&typeof x==='object'&&!Array.isArray(x)
   check([0,1].includes(data.active)&&typeof data.paused==='boolean'&&Number.isSafeInteger(data.at)&&data.at>0&&data.at<8640000000000000)
   check(Array.isArray(data.worlds)&&data.worlds.length===2&&(data.worlds[0].people.length===0||data.worlds[0].people.length>=5))
+  check(data.worlds.every(validStart))
   for(const {people,threads,log,tick} of data.worlds){
    check(Array.isArray(people)&&Array.isArray(threads)&&Array.isArray(log)&&Number.isSafeInteger(tick)&&tick>=0)
    const id=n=>personId(people,n)
@@ -2171,7 +2201,7 @@ const icons={
 }
 const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
 function stamp(minute,id){
- const date=new Date(epoch+minute*60000)
+ const date=new Date(worldStart()+minute*60000)
  const home=person(id).home,zone=zoneFor(home,person(id).customZone)
  const city=esc(home.split(/[,，]/)[0].trim())
  const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
@@ -2197,17 +2227,19 @@ let world=worlds[1],paused=false,stack=[],view='home',editing=null
 const page=$('#page'), dialog=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const isDemo=()=>world===worlds[0]
+// Older saves used the fixed prototype date for every timestamp.
+const worldStart=()=>world.start??(world.people.length?epoch:Date.now())
 const person=id=>world.people[id]
 const link=(to,label,css='plain')=>`<button class="${css}" data-to="${to}">${label}</button>`
 const author=id=>link('person/'+id,esc(person(id).name),'author')
 const avatar=p=>link('person/'+p.id,p.photo?`<img class="${p.photo.startsWith('data:')?'pixel':''}" alt="${esc(p.name)}" src="${esc(p.photo)}">`:esc(Array.from(p.name)[0]),'avatar')
 function local(p,t=world.tick){
- return localClock(p.home,t,p.customZone)?.time??''
+ return localClock(p.home,t,p.customZone,worldStart())?.time??''
 }
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
-function row(p,event){
+function row(p,event,home=p.home.split(/[,，]/)[0]){
  const t=local(p,event?.at)
- return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
+ return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(home)}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
 }
 const add=()=>link('new','＋ 사람 등록')
 const roster=()=>heading('people','사람들 · '+world.people.length,add())+world.people.map(p=>row(p)).join('')
@@ -2217,12 +2249,15 @@ function newsRow(event){
  const p=person(event.id), t=local(p,event.at), age=world.tick-event.at
  return `<div class="item news"><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
 }
+function profileSummary(p){
+ return [p.age&&'만 '+p.age+'세',p.mbti,p.hobbies?.length&&'취미 · '+p.hobbies,p.bio].filter(Boolean).join(' · ')
+}
 function directoryRows(){
  const matches=world.people.filter(p=>(p.name+' '+p.home).toLowerCase().includes(query.trim().toLowerCase()))
  return matches.map(p=>`<div class="item entry">
   ${avatar(p)}
   <div><div class="meta">${author(p.id)}<small>${esc(p.home)}　${local(p)}</small></div>
-  <p>${esc([p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).join(' · ')||p.action)}</p></div>
+  <p>${esc(profileSummary(p)||p.action)}</p></div>
   ${link('edit/'+p.id,'수정','back')}</div>`).join('')||'<article>일치하는 사람이 없습니다.</article>'
 }
 function directory(){
@@ -2308,7 +2343,7 @@ function storyArchive(p){
   const index=scene.action?storyThread(scene,p,world.people,world.tick):null
   const source=index!=null&&world.threads[index]?'<p>'+link('post/'+index,'원글 · '+esc(world.threads[index][1]),'back')+'</p>':''
   return '<details class="chapter"><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
-   entries.map(e=>'<p><small>'+date.format(epoch+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
+   entries.map(e=>'<p><small>'+date.format(worldStart()+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
  }).join('')
  return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
   '<input type="search" aria-label="생활 이야기 검색" placeholder="제목이나 내용으로 찾기">'+
@@ -2336,8 +2371,9 @@ function profileView(p){
  }
  const written=visiblePosts().filter(i=>world.threads[i][0]===p.id)
   .map(i=>'<p>'+link('post/'+i,esc(world.threads[i][1]),'back')+' '+stamp(world.threads[i][4],p.id)+'</p>').join('')
- return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p)+
- '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
+ const summary=profileSummary(p)
+ return heading('people','인명부',link('edit/'+p.id,'프로필 수정'))+row(p,null,p.home)+
+ (summary?'<article>'+esc(summary)+'</article>':'')+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
  relationships(p)+heading('history','연대기')+'<article>'+(record||stamp(p.joined??0,p.id)+' 인명부에 이름을 올렸습니다.')+'</article>'+
  (p.life.diary?.length?'<details><summary>생활 기록 · 최근 '+p.life.diary.length+'건</summary>'+
@@ -2361,7 +2397,7 @@ function screen(){
  }
 }
 function calendar(){
- const date=new Date(epoch+world.tick*60000+9*3600000)
+ const date=new Date(worldStart()+world.tick*60000+9*3600000)
  const month=date.getUTCMonth()+1,day=date.getUTCDate()
  return {key:month+'-'+day,label:month+'월 '+day+'일'}
 }
@@ -2372,7 +2408,7 @@ function elapsed(minutes){
  return Math.floor(minutes/1440)+'일 전'
 }
 function renderPage(){
- $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>'+calendar().label+'</small>'
+ $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')
  page.innerHTML=(stack.length?link('back','‹ 돌아가기','back')+'<br><br>':'')+screen()
  $('nav').hidden=$('#shell footer').hidden=!world.people.length
  $('#world').hidden=!hasLegacyPeople()
@@ -2380,7 +2416,7 @@ function renderPage(){
  clock()
 }
 function clock(){
- $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · '+calendar().label
+ $('#clock').innerHTML='<i class="status-dot '+(paused?'paused':'')+'"></i>'+(paused?'일시 정지':world.people.length?'생활 중':'첫 방문')+' · 게임 날짜 '+calendar().label
  $('#pause').textContent=paused?'이어 보기':'잠시 멈춤'
  $('#day').disabled=$('#advance').disabled=$('#pause').disabled=!world.people.length
 }
@@ -2481,10 +2517,10 @@ function publish(p,entry){
   }
 }
 function nextAction(p,stepMinutes=240){
- const c=context(p,world.tick)
+ const c=context(p,world.tick,Math.random,worldStart())
  c.stepMinutes=stepMinutes
  prepare(p,world.people,c)
- const episode=personalEpisode(p,world.tick)
+ const episode=personalEpisode(p,world.tick,Math.random,worldStart())
  if(episode){
   delete p.scene
   const diary=p.life.diary??=[]
@@ -2527,6 +2563,7 @@ form.addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.o
 form.onsubmit=e=>{
  e.preventDefault()
  const p={...Object.fromEntries(new FormData(form)),...profile(),photo}
+ if(!world.people.length)world.start=Date.now()
  p.today=calendar().key
  if(editing){
   if(editing.photo!==photo){editing.life.photoChanged=true;URL.revokeObjectURL(editing.photo)}
@@ -2618,6 +2655,7 @@ function resume(source,now=Date.now()){
   const data=JSON.parse(previous,(key,v)=>key==='readers'||key==='willing'?new Set(v):v)
   if(![0,1].includes(data.active)||!Number.isFinite(data.at)||data.worlds.length!==2)throw Error()
   for(const w of data.worlds){
+   if(!validStart(w))throw Error()
    if(!Array.isArray(w.threads)||!Array.isArray(w.log)||!Number.isFinite(w.tick))throw Error()
    w.people.forEach((p,i)=>{
     if(p.id!==i||!p.life?.notes||!p.life.memories||typeof p.home!=='string'||typeof p.name!=='string')throw Error()

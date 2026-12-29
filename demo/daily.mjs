@@ -676,16 +676,16 @@ export function zoneFor(home,custom){
  return timeZones.get(city+', '+country)??timeZones.get(country)
 }
 const clocks=new Map()
-export function localClock(home,minute,custom){
+export function localClock(home,minute,custom,start=epoch){
  const zone=zoneFor(home,custom)
  if(!zone)return null
  if(!clocks.has(zone))clocks.set(zone,new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',hour:'2-digit',minute:'2-digit'}))
- const [weekday,time]=clocks.get(zone).format(epoch+minute*60000).split(' ')
+ const [weekday,time]=clocks.get(zone).format(start+minute*60000).split(' ')
  return {weekday,time}
 }
 // Prototype only. Sample activities and weather, never invent old memories.
-export function context(p,minute,random=Math.random){
- const clock=localClock(p.home,minute,p.customZone)??localClock('서울, 대한민국',minute)
+export function context(p,minute,random=Math.random,start=epoch){
+ const clock=localClock(p.home,minute,p.customZone,start)??localClock('서울, 대한민국',minute,undefined,start)
  const chance=rate=>random()<rate
  const hour=Number(clock.time.slice(0,2)),day=Math.floor(minute/1440)
  const rain=day%5===2
@@ -701,20 +701,42 @@ export function context(p,minute,random=Math.random){
   ...p.resources}
 }
 
+const hobbies={
+ 독서:'잠들기 전 한 장씩 읽다가 독서가 취미가 됐습니다.',
+ 기타:'코드 두 개로 칠 수 있는 곡을 찾았습니다. 기타 연주가 새 취미가 됐습니다.',
+ 작곡:'흥얼거리던 가락에 제목을 붙였습니다. 작곡이 취미가 됐습니다.',
+ 요리:'주말마다 새 레시피를 하나씩 따라 하다 요리가 취미가 됐습니다.',
+ 사진:'같은 골목을 매일 다른 시간에 찍습니다. 사진 촬영이 취미가 됐습니다.',
+ 그림:'영수증 뒷면마다 고양이를 그리다 그림이 취미가 됐습니다.',
+ 자전거:'강변을 따라 한 바퀴 도는 자전거 타기가 취미가 됐습니다.',
+ 운동:'아침마다 공원을 두 바퀴씩 돌다 운동이 취미가 됐습니다.'
+}
+function discoverHobby(p,minute,random){
+ const day=Math.floor((minute-(p.joined??0))/1440)
+ if(p.hobbies?.length||day<1||day<=(p.life.hobbyCheckDay??0))return
+ p.life.hobbyCheckDay=day
+ if(random()>=.2)return
+ const keys=Object.keys(hobbies)
+ p.hobbies=keys[Math.floor(random()*keys.length)]
+ return hobbies[p.hobbies]
+}
+
 // A private episode occupies at most one slot a day. The follow-up is fixed
 // at the first action so a later change of budget cannot rewrite the past.
-export function personalEpisode(p,minute,random=Math.random){
+export function personalEpisode(p,minute,random=Math.random,start=epoch){
  const state=p.life
  const pending=state.pendingEpisode
- if(pending){
-  if(minute<pending.due)return
+ if(pending&&minute>=pending.due){
   delete state.pendingEpisode
   state.episodeAt=minute
   return pending.next
  }
+ const hobby=discoverHobby(p,minute,random)
+ if(hobby)return hobby
+ if(pending)return
  if(minute-(state.episodeAt??-Infinity)<1440)return
  const latitude=cityInfo.get(p.home)?.latitude
- const month=new Date(epoch+minute*60000).getUTCMonth()
+ const month=new Date(start+minute*60000).getUTCMonth()
  const season=latitude==null?null:Math.abs(latitude)<24?'열대':
   ['겨울','봄','여름','가을'][Math.floor(((month+1+(latitude<0?6:0))%12)/3)]
  const options=lifeEpisodes(p,minute,season).filter(row=>minute-(state.episodeDates?.[row.key]??-Infinity)>=43200)
