@@ -197,6 +197,47 @@ await p.locator('article p').filter({hasText:'토스터 시간을 먼저 줄였�
 assert.match(await p.innerText('#page'),/식빵 양 끝만 남았어요/)
 assert.doesNotMatch(await p.innerText('#page'),/토스터 시간을 먼저 줄였습니다/)
 await check()
+// Archive remains readable after the short feed expires, including four-digit IDs.
+await p.evaluate(()=>{
+ const actor=world.people[0]
+ actor.life=life()
+ const c={minute:0,hour:10}
+ for(const n of [997,998,999,1000]){
+  c.minute+=dailyScenes[n].delay*1440
+  const e=candidates(dailyScenes,actor,world.people,c).find(x=>+x.number===n)
+  applyScene(e,actor,world.people,c)
+ }
+ world.tick=Math.max(world.tick,c.minute)
+ world.log=[]
+ go('person/0',true)
+})
+await p.click('#archive > summary')
+await p.fill('#archive input','나무 쐐기')
+assert(await p.locator('#archive > p').isVisible())
+await p.fill('#archive input','장보기')
+await p.click('#archive .chapter summary')
+assert.match(await p.innerText('#archive'),/문턱에 연필/)
+assert.match(await p.innerText('#archive'),/장보기 목록/)
+assert.doesNotMatch(await p.innerText('#archive'),/쐐기를 깎/)
+await check()
+await p.evaluate(()=>{
+ const actor=world.people[0]
+ const c={minute:world.tick,hour:10}
+ const postIndex=world.threads.length
+ for(const n of [209,3661]){
+  const event=candidates(dailyScenes,actor,world.people,c).find(e=>+e.number===n)
+  applyScene(event,actor,world.people,c)
+  publish(actor,event)
+ }
+ if(actor.life.posts[209].index!==postIndex)throw Error('원글 위치')
+ go('person/0',true)
+})
+await p.click('#archive > summary')
+await p.fill('#archive input','오른손 둘')
+await p.click('#archive .chapter:not([hidden]) summary')
+await p.click('#archive .chapter:not([hidden]) .back')
+assert.match(await p.innerText('#page'),/오른손 장갑만 두 개 남았어요/)
+await check()
 assert.deepEqual(errors,[])
 console.log(width,'OK')
 await p.close()

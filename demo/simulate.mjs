@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parseScenes,life,context,prepare,candidates,choose,applyScene} from './daily.mjs'
+import {parseScenes,latestVolume,life,context,prepare,candidates,choose,applyScene} from './daily.mjs'
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const original=read('daily-events-001.md'),second=read('daily-events-002.md')
 const third=read('daily-events-003.md')
@@ -23,6 +23,7 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  if(book[369])people.forEach((p,i)=>p.favorite=['생활','음식','문화','여행','자연'][i])
  if(mode==='같은 관심사')people.forEach(p=>p.favorite='생활')
  const order=mode==='역순'?[...people].reverse():people
+ let total=0
  const gaps=[],fresh=[],dupes=[]
  for(let day=0;day<days;day++){
   if(visits)visits(day+1).forEach((value,i)=>people[i].visit=value)
@@ -44,9 +45,11 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
    if(last.has(e.number))gaps.push(minute-last.get(e.number))
    last.set(e.number,minute)
    applyScene(e,p,people,c)
-   if(+e.number>=209&&+e.number<=228)p.life.posts[e.number].index=log.length
-   if(book[e.number].when==='글'&&p.life.notes[e.number])p.life.notes[e.number].index=log.length
+   if(+e.number>=209&&+e.number<=228)p.life.posts[e.number].index=total
+   if(book[e.number].when==='글'&&p.life.notes[e.number])p.life.notes[e.number].index=total
+   total++
    log.unshift(e)
+   if(log.length>10)log.pop()
   }
   fresh.push(last.size-before)
  }
@@ -62,7 +65,7 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  const shares=counts.map(n=>100*n/(replies||1))
  const later=people.flatMap(p=>p.life.memories.filter(m=>m.number>=569&&m.number<=588)).length
  return {eligible,seen:new Set(last.keys()),people,shares,later,edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
-  recalls:notes.filter(n=>n.recalled!=null).length,count,total:log.length,kinds:last.size,missing,skipped,fresh,
+  recalls:notes.filter(n=>n.recalled!=null).length,count,total,kinds:last.size,missing,skipped,fresh,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
 }
 // Construct prerequisites independently of the random run, including rare inputs.
@@ -189,6 +192,30 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--long')){
+ const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ const size=Object.keys(book).length
+ console.log('# 다섯 해 동안 무엇을 새로 봤을까\n')
+ console.log(latestVolume+'집 '+size+'편으로 시드 706·707·708을 각각 1,825일 진행했습니다. 인물별 하루 여섯 번 추첨하며 자산과 재고를 제공했습니다. 같은 번호는 세계에서 처음 한 번만 셉니다. 연차별 숫자는 그해 새로 발견한 번호 수입니다.\n')
+ console.log('| 인원 | 시드 | 1년 | 2년 | 3년 | 4년 | 5년 | 합계 | 14집부터 발견 | 두 경험을 이은 발견 | 3집 파생 발견 | 마지막 발견일 | 최장 공백(일) | 후보만 됨 | 후보 미진입 |')
+ console.log('|---'.repeat(15)+'|')
+ for(const count of [1,2,5])for(const seed of [706,707,708]){
+  const {eligible,seen,fresh,kinds}=run(count,seed,book,365*5)
+  const years=Array.from({length:5},(_,i)=>fresh.slice(i*365,(i+1)*365).reduce((a,b)=>a+b,0))
+  assert.equal(years.reduce((a,b)=>a+b,0),kinds)
+  let gap=0,longest=0
+  for(const n of fresh){
+   gap=n?0:gap+1
+   longest=Math.max(longest,gap)
+  }
+  const stories=[...seen].filter(n=>+n>=997).length
+  const joined=[...seen].filter(n=>+n>=2797&&+n<=3156).length
+  console.log('| '+[count,seed,...years,kinds,stories,joined,[...seen].filter(n=>+n>=3661).length,fresh.findLastIndex(Boolean)+1,longest,eligible.size-kinds,size-eligible.size].join(' | ')+' |')
+ }
+ console.log('\n후보만 됨은 조건이 맞았지만 한 번도 당첨되지 않은 번호입니다. 후보 미진입에는 앞 장면 미발견, 상대 부재, 시간대와 설정 등 여러 이유가 섞여 있습니다. 시뮬레이션의 미진입만으로 원고 오류를 판단할 수 없습니다. 공백은 해의 경계를 포함해 셉니다.\n')
+ console.log('재현 명령은 `node demo/simulate.mjs --long`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--years')){
  const limit=process.argv.includes('--twelve')?12:13
  const book=parseScenes(...Array.from({length:limit},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))

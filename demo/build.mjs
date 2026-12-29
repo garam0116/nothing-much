@@ -1,4 +1,4 @@
-import {parseScenes} from './daily.mjs'
+import {parseScenes,latestVolume} from './daily.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 const read = name=>readFileSync(new URL(name,import.meta.url),'utf8')
 const profile=read('../phase1/preview.html')
@@ -12,7 +12,7 @@ const part=(a,b)=>{
 const base=part('<!-- Copyright','</style>')
 const font=part('@font-face{font-family:Galmuri;', '\n')
 const data=font.match(/base64,([a-zA-Z0-9+/=]+)/)[1]
-const daily=parseScenes(...Array.from({length:13},(_,i)=>read('../daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+const daily=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('../daily-events-'+String(i+1).padStart(3,'0')+'.md')))
 const engine=read('daily.mjs').replace(/^import .*$/m,'').replace(/^export /gm,'')
 const html=read('index.html.in')
  .replace('<!-- base -->',()=>base.replace(font,'')+'</style>')
