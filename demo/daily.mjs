@@ -1,5 +1,5 @@
 import {cityInfo} from '../phase1/locations.mjs'
-import {hobbyStories,lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
+import {hobbyStories,hobbyReturns,lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
 import {judge} from '../phase1/rules.mjs'
 
 export const latestVolume=55
@@ -717,11 +717,15 @@ const hobbies={
 // Reuse the diary timestamps from earlier versions when they still exist.
 // A due time alone is not evidence that a follow-up actually happened.
 const hobbyMilestones=new Map()
-for(const [name,[first,next]] of Object.entries(hobbyStories)){
- hobbyMilestones.set(hobbies[name],'started-'+name)
- hobbyMilestones.set(first,'hobby-'+name)
- hobbyMilestones.set(next,'finished-'+name)
-}
+const hobbyChapters=Object.entries(hobbyStories).map(([name,pair])=>{
+ const stages=['started-','hobby-','finished-','return-','revisited-']
+ const entries=[hobbies[name],...pair,...hobbyReturns[name]].map((text,i)=>{
+  const key=stages[i]+name
+  hobbyMilestones.set(text,key)
+  return {key,text}
+ })
+ return {name,entries}
+})
 export function rememberHobby(state,entry){
  const key=hobbyMilestones.get(entry.text)
  if(!key)return
@@ -730,14 +734,14 @@ export function rememberHobby(state,entry){
 }
 export function hobbyArchive(state,tick){
  const groups=[]
- for(const [name,[first,next]] of Object.entries(hobbyStories)){
+ for(const chapter of hobbyChapters){
   const entries=[]
-  for(const [prefix,text] of [['started-',hobbies[name]],['hobby-',first],['finished-',next]]){
-   const minute=state.episodeDates?.[prefix+name]
+  for(const {key,text} of chapter.entries){
+   const minute=state.episodeDates?.[key]
    if(Number.isSafeInteger(minute)&&minute>=0&&minute<=tick)
     entries.push({minute,text})
   }
-  if(entries.length)groups.push({scene:{chapter:'취미 · '+name},entries,at:entries.at(-1).minute})
+  if(entries.length)groups.push({scene:{chapter:'취미 · '+chapter.name},entries,at:entries.at(-1).minute})
  }
  return groups
 }
@@ -760,10 +764,14 @@ export function personalEpisode(p,minute,random=Math.random,start=epoch){
  if(pending&&minute>=pending.due){
   delete state.pendingEpisode
   state.episodeAt=minute
+  rememberHobby(state,{text:pending.next,at:minute})
   return pending.next
  }
  const hobby=discoverHobby(p,minute,random)
- if(hobby)return hobby
+ if(hobby){
+  rememberHobby(state,{text:hobby,at:minute})
+  return hobby
+ }
  if(pending)return
  if(minute-(state.episodeAt??-Infinity)<1440)return
  const latitude=cityInfo.get(p.home)?.latitude

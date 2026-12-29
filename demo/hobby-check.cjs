@@ -60,6 +60,22 @@ const html=require('node:fs').readFileSync('index.html','utf8')
    await page.fill('#archive input',story.next)
    assert.equal(await chapter.count(),1)
    assert.equal(await chapter.locator('p').count(),3)
+   if(width===360){
+    // Exercise the same path as a long absence from the single-file game.
+    await page.evaluate(()=>{
+     const data=JSON.parse(localStorage.getItem(saveKey))
+     data.at-=60*86400000
+     localStorage.setItem(saveKey,JSON.stringify(data))
+    })
+    await page.reload()
+    await page.waitForSelector('#welcome:not([hidden])')
+    await page.locator('[data-to="person/0"]').first().click()
+    await page.click('#archive > summary')
+    await page.fill('#archive input','취미 · '+story.name)
+    await chapter.locator('summary').click()
+    assert.equal(await chapter.locator('p').count(),5)
+    assert.match(await chapter.innerText(),/항상 반대로 도는 흰 애/)
+   }
    assert.deepEqual(errors,[])
    console.log(width,seed,story.name,acquired,story.at/1440,story.next)
    await page.close()

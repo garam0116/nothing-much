@@ -401,7 +401,6 @@ function nextAction(p,stepMinutes=240){
   delete p.scene
   const diary=p.life.diary??=[]
   diary.unshift({at:world.tick,text:episode})
-  rememberHobby(p.life,diary[0])
   if(diary.length>40)diary.pop()
   return episode
  }

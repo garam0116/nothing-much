@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {findPlaces,cityInfo} from '../phase1/locations.mjs'
 import {lifeEpisodes,spendingMoney,livingFields} from '../phase1/living.mjs'
-import {personalEpisode,zoneFor,localClock,life,context,parseScenes,candidates,applyScene,latestVolume} from './daily.mjs'
+import {hobbyArchive,personalEpisode,zoneFor,localClock,life,context,parseScenes,candidates,applyScene,latestVolume} from './daily.mjs'
 const scenes=parseScenes(...Array.from({length:latestVolume},(_,i)=>readFileSync('daily-events-'+String(i+1).padStart(3,'0')+'.md','utf8')))
 const home='케임브리지, 영국'
 assert.equal(findPlaces('Cambridge')[0],home)
@@ -83,6 +83,21 @@ for(let i=0;i<8;i++){
  assert.equal(personalEpisode(restored,3119,()=>0),undefined)
  assert.equal(personalEpisode(restored,3120,()=>0),row.next)
  assert(!lifeEpisodes(restored,90000).some(r=>r.key===row.key))
+ assert.equal(hobbyArchive(restored.life,3120)[0].entries.length,3)
+ const due=3120+30*1440
+ const retry='return-'+p.hobbies
+ assert(!lifeEpisodes(restored,due-1).some(r=>r.key===retry))
+ assert(!lifeEpisodes({...restored,hobbies:''},due).some(r=>r.key===retry))
+ const later=lifeEpisodes(restored,due).find(r=>r.key===retry)
+ assert(later)
+ assert.equal(personalEpisode(restored,due,()=>0),later.text)
+ const resumed=JSON.parse(JSON.stringify(restored))
+ assert.equal(hobbyArchive(resumed.life,due)[0].entries.length,4)
+ assert.equal(personalEpisode(resumed,due+1500,()=>0),later.next)
+ const archive=hobbyArchive(resumed.life,due+1500)[0].entries
+ assert.deepEqual(archive.map(e=>e.minute),[1440,1680,3120,due,due+1500])
+ assert.equal(new Set(archive.map(e=>e.text)).size,5)
+ assert(!lifeEpisodes(resumed,due+99999).some(r=>r.key===retry))
 }
 assert.equal(acquired.size,8)
 assert.equal(lifeEpisodes({hobbies:['사진','독서']}).filter(r=>r.key.startsWith('hobby-')).length,2)
