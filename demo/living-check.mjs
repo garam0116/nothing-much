@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {findPlaces,cityInfo} from '../phase1/locations.mjs'
+import {lifeEpisodes,spendingMoney,livingFields} from '../phase1/living.mjs'
+import {personalEpisode,zoneFor,localClock,life,context,parseScenes,candidates,applyScene,latestVolume} from './daily.mjs'
+const scenes=parseScenes(...Array.from({length:latestVolume},(_,i)=>readFileSync('daily-events-'+String(i+1).padStart(3,'0')+'.md','utf8')))
+const home='케임브리지, 영국'
+assert.equal(findPlaces('Cambridge')[0],home)
+assert.equal(findPlaces('영국 케임브리지')[0],home)
+assert.equal(findPlaces('케임브리지').length,7)
+assert.ok(cityInfo.size>69000)
+assert.equal(zoneFor(home),'Europe/London')
+assert.equal(zoneFor(findPlaces('Cambridge MA 미국').find(x=>x.includes('매사추세츠'))),'America/New_York')
+assert.equal(localClock(home,0).time,'14:14')
+assert.equal(localClock('직접, 입력',0,'Asia/Seoul').time,'22:14')
+const person={id:0,home,life:life(),assets:'부유',age:22,priority:'오래 쓰기',talent:'손재주'}
+const first=personalEpisode(person,0,()=>0)
+assert.match(first,/패치/)
+const restored=JSON.parse(JSON.stringify(person))
+restored.assets='빠듯'
+assert.equal(personalEpisode(restored,1439),undefined)
+assert.match(personalEpisode(restored,1440),/뒷바퀴/)
+assert.equal(personalEpisode(restored,1441),undefined)
+assert.match(lifeEpisodes({assets:'빠듯'})[0].text,/끌고/)
+assert.match(lifeEpisodes({assets:'부유'})[0].text,/출장/)
+assert.match(lifeEpisodes({assets:'부유',allowance:'적음'})[0].text,/끌고/)
+assert.equal(lifeEpisodes({'지난 일·비밀·꿈':'비밀','자산':'부유'}).length,0)
+assert.equal(lifeEpisodes({age:17,ideal:'다정한 사람'}).length,0)
+for(const [key,,opts] of Object.values(livingFields).flat()){
+ if(['job','hobbies'].includes(key))continue
+ for(const option of (opts??'예시').split('|')){
+  const list=lifeEpisodes({age:20,[key]:option})
+  assert(list.some(e=>e.fields.includes(key)&&typeof e.next==='string'),key+' '+option)
+ }
+}
+const list=p=>candidates(scenes,p,[p],context(p,0,()=>0))
+const hasGuitar=p=>list(p).find(e=>+e.number===31)
+assert(!hasGuitar({...person,assets:'빠듯'}))
+const buy=hasGuitar(person)
+assert(buy)
+const before=spendingMoney(person)
+applyScene(buy,person,[person],context(person,0,()=>0))
+assert.equal(spendingMoney(person),before-50)
+assert.equal(spendingMoney(person,43200),before)
+assert(!hasGuitar(person))
+person.life.practice=1
+assert(list({...person,talent:'음악'}).some(e=>+e.number===34))
+assert(!list(person).some(e=>+e.number===34))
+for(const [city,season] of [['시드니, 호주','겨울'],['런던, 영국','여름']]){
+ assert.match(personalEpisode({home:city,life:life()},0,()=>0),new RegExp(season))
+}
+console.log('도시, 생활 설정, 자산·소지품, 연습, 계절, 후속 소식 OK')

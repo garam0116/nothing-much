@@ -50,6 +50,10 @@ function setupBackup(){
    people.forEach((p,i)=>{
     const s=p.life
     check(p.id===i&&typeof p.name==='string'&&typeof p.home==='string'&&typeof p.action==='string')
+    check(p.customZone==null||typeof p.customZone==='string')
+    check(s.diary==null||Array.isArray(s.diary)&&s.diary.length<=40&&s.diary.every(e=>minute(e.at)&&typeof e.text==='string'))
+    check(s.pendingEpisode==null||minute(s.pendingEpisode.due)&&typeof s.pendingEpisode.next==='string')
+    check(s.episodeDates==null||object(s.episodeDates)&&Object.values(s.episodeDates).every(minute))
     check(p.joined==null||minute(p.joined))
     check(!p.photo||typeof p.photo==='string'&&/^data:image\/(png|webp|jpeg);base64,[a-zA-Z0-9+/]+={0,2}$/.test(p.photo))
     check(['notes','posts','plays','last','paired','firstDay'].every(k=>object(s[k]))&&Array.isArray(s.memories))

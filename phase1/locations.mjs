@@ -1,3 +1,4 @@
+import {regionNames,zoneNames,cityRows} from './cities.mjs'
 // 국가별 첫 항목부터 표시한다. 슬래시 뒤는 검색용 별칭이다.
 const places = [
  ['대한민국/한국/Korea', '서울/Seoul','부산/Busan','인천/Incheon','대구/Daegu','대전/Daejeon','광주/Gwangju','울산/Ulsan','세종/Sejong','수원/Suwon','성남/Seongnam','용인/Yongin','고양/Goyang','부천/Bucheon','안양/Anyang','춘천/Chuncheon','강릉/Gangneung','속초/Sokcho','원주/Wonju','청주/Cheongju','천안/Cheonan','전주/Jeonju','목포/Mokpo','여수/Yeosu','경주/Gyeongju','포항/Pohang','창원/Changwon','제주/Jeju','서귀포/Seogwipo'],
@@ -28,15 +29,63 @@ const places = [
  keys:(city+'/'+country).toLowerCase().split('/')
 })))
 
+const countryAliases=new Map(), cityInfo=new Map()
+const regions=new Intl.DisplayNames('ko',{type:'region'})
+const countryLabels={KR:'대한민국',AU:'호주',TR:'튀르키예',ZA:'남아프리카 공화국'}
+const preferred=new Map()
+for(const p of places){
+ const country=p.label.split(', ')[1]
+ for(const alias of p.countries)countryAliases.set(alias,country)
+ for(const key of p.keys)if(!p.countries.includes(key))preferred.set(country+'/'+key,p)
+}
+const regionKeys={}
+for(const [code,en] of Object.entries(regionNames)){
+ const country=countryLabels[code]??regions.of(code)
+ const aliases=[country,en,code].map(x=>x.toLowerCase())
+ for(const alias of aliases)countryAliases.set(alias,country)
+ regionKeys[code]=aliases
+}
+for(const p of places)p.search='\n'+p.keys.join('\n')+'\n'
+const districts={MA:'매사추세츠',MN:'미네소타',OH:'오하이오',MD:'메릴랜드'}
+for(const [code,admin,zone,latitude,...names] of cityRows){
+ const country=countryLabels[code]??regionKeys[code][0]
+ let existing
+ for(const alias of names){
+  const match=preferred.get(country+'/'+alias.toLowerCase())
+  if(match&&!cityInfo.has(match.label)){existing=match;break}
+ }
+ const state=code==='US'?(districts[admin]??admin):''
+ const base=names[0]+(state?' ('+state+')':'')
+ let label=existing?.label??base+', '+country
+ if(cityInfo.has(label)){
+  label=base+' ('+admin+'), '+country
+  let index=2
+  while(cityInfo.has(label))label=base+' ('+admin+' '+(index++)+'), '+country
+ }
+ cityInfo.set(label,{zone:zoneNames[zone],latitude})
+ const search='\n'+names.join('\n').toLowerCase()+'\n'+regionKeys[code].join('\n')+'\n'+admin.toLowerCase()+'\n'+state+'\n'
+ if(existing)existing.search+=search
+ else places.push({label,search})
+}
+cityRows.length=0
+let lastQuery,results
 function findPlaces(query){
- const words=query.trim().toLowerCase().split(/[\s,，]+/).filter(Boolean)
+ const text=query.trim().toLowerCase()
+ if(text===lastQuery)return results
+ const words=text.split(/[\s,，]+/).filter(Boolean)
  if(!words.length)return []
- return places.filter(p=>words.every(word=>p.keys.some(key=>key.includes(word))))
-  .sort((a,b)=>Number(b.keys.includes(words[0]))-Number(a.keys.includes(words[0])))
-  .map(p=>p.label)
+ const exact=[],partial=[]
+ const country=countryAliases.get(text)
+ for(const p of places){
+  if(country&&(!/^[a-z]{2}$/.test(text)||text==='uk')?p.label.endsWith(', '+country):words.every(word=>p.search.includes(word)))
+   (p.search.includes('\n'+words[0]+'\n')?exact:partial).push(p.label)
+ }
+ lastQuery=text
+ results=exact.concat(partial)
+ return results
 }
 function countryName(value){
  const text=value.trim()
- return places.find(p=>p.countries.includes(text.toLowerCase()))?.label.split(', ')[1]??text
+ return countryAliases.get(text.toLowerCase())??text
 }
-export {findPlaces,countryName}
+export {findPlaces,countryName,cityInfo}

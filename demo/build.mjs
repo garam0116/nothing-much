@@ -13,7 +13,7 @@ const base=part('<!-- Copyright','</style>')
 const font=part('@font-face{font-family:Galmuri;', '\n')
 const data=font.match(/base64,([a-zA-Z0-9+/=]+)/)[1]
 const daily=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('../daily-events-'+String(i+1).padStart(3,'0')+'.md')))
-const engine=read('daily.mjs').replace(/^import .*$/m,'').replace(/^export /gm,'')
+const engine=read('daily.mjs').replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const html=read('index.html.in')
  .replace('<!-- base -->',()=>base.replace(font,'')+'</style>')
  .replace('<!-- editor -->',()=>part('<div class="layout">','</section>')
