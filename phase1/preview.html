@@ -500,12 +500,30 @@ function profileAffinity(p,entry,scene,minute){
  return Math.min(weight,4)
 }
 
+// Each hobby has a one-off story. Keep its first action in episodeDates
+// even after the diary has rolled over or the player restores a backup.
+const hobbyStories={
+ 독서:['책갈피가 없어 세탁소 영수증을 꽂았습니다.','책을 펼치다 맡겨 둔 바지를 찾으러 갔습니다.'],
+ 기타:['기타 코드표에서 손가락이 제일 덜 바쁜 칸에 별을 그렸습니다.','별을 그린 코드 두 개를 번갈아 짚다 보니 해가 졌습니다.'],
+ 작곡:['떠오른 가락을 녹음하는데 전자레인지가 울렸습니다.','지난번 녹음한 가락을 흥얼거리다 끝에 ‘띵’까지 붙였습니다.'],
+ 요리:['국을 끓이다 간을 본 횟수만큼 조리법 옆에 점을 찍었습니다.','조리법 옆에 찍힌 점을 세다가 ‘작은 숟가락 쓸 것’이라고 적었습니다.'],
+ 사진:['골목 사진마다 같은 창문에 빨간 양말이 걸려 있습니다.','빨간 양말이 사라진 창문을 찍었습니다. 사진 제목은 ‘맑음’입니다.'],
+ 그림:['종이 귀퉁이에 그린 고양이 꼬리가 종이 밖으로 나갔습니다.','종이를 한 장 더 붙여 고양이 꼬리를 마저 그렸습니다.'],
+ 자전거:['자전거를 세우고 다리 밑에서 손뼉을 한 번 쳐 봤습니다.','같은 다리 밑을 지나며 이번에는 자전거 종을 울려 봤습니다.'],
+ 운동:['공원 한 바퀴를 도는 동안 만난 강아지 수를 운동 일지에 적었습니다.','운동 일지에 ‘세 바퀴, 여덟 마리, 지난번 만난 애 둘’이라고 적었습니다.']
+}
+
 function lifeEpisodes(p,minute=0,season){
  const rows=[]
  function add(key,fields,text,next,delay=1){
   rows.push({key,fields:fields.split(' '),text,next,delay})
  }
  const cash=spendingMoney(p,minute)
+ for(const [name,pair] of Object.entries(hobbyStories)){
+  const key='hobby-'+name
+  if((Array.isArray(p.hobbies)?p.hobbies.includes(name):p.hobbies===name)&&p.life?.episodeDates?.[key]==null)
+   add(key,'hobbies',...pair)
+ }
  const frugal=p.priority==='오래 쓰기'||p.spending==='절약형'
  const hands=p.skill==='수리'||p.talent==='손재주'
  if(p.assets||p.income||p.spending||p.allowance||p.priority||hands||p.hobbies==='자전거'){

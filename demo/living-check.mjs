@@ -69,3 +69,21 @@ assert.equal(localClock(home,0,'',winter).time,'15:30')
 assert.equal(context({home:'서울, 대한민국'},0,()=>0,winter).hour,0)
 assert.match(personalEpisode({home:'런던, 영국',life:life()},0,()=>0,winter),/겨울/)
 console.log('취미 자동 등록, 중복 방지, 기존 취미 보존, 새 시작 시각 OK')
+
+const acquired=new Set()
+for(let i=0;i<8;i++){
+ const p={joined:0,life:life()}
+ const draws=[0,(i+.5)/8]
+ personalEpisode(p,1440,()=>draws.shift())
+ acquired.add(p.hobbies)
+ const row=lifeEpisodes(p).find(r=>r.key==='hobby-'+p.hobbies)
+ assert(row)
+ assert.equal(personalEpisode(p,1680,()=>0),row.text)
+ const restored=JSON.parse(JSON.stringify(p))
+ assert.equal(personalEpisode(restored,3119,()=>0),undefined)
+ assert.equal(personalEpisode(restored,3120,()=>0),row.next)
+ assert(!lifeEpisodes(restored,90000).some(r=>r.key===row.key))
+}
+assert.equal(acquired.size,8)
+assert.equal(lifeEpisodes({hobbies:['사진','독서']}).filter(r=>r.key.startsWith('hobby-')).length,2)
+console.log('여덟 취미의 첫 장면, 복원 후 후속 시각, 장기 중복 방지 OK')
