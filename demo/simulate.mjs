@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parseScenes,latestVolume,life,context,prepare,candidates,choose,applyScene} from './daily.mjs'
+import {parseScenes,latestVolume,life,context,prepare,candidates,drawPool,choose,applyScene} from './daily.mjs'
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const original=read('daily-events-001.md'),second=read('daily-events-002.md')
 const third=read('daily-events-003.md')
@@ -24,21 +24,37 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  if(mode==='같은 관심사')people.forEach(p=>p.favorite='생활')
  const order=mode==='역순'?[...people].reverse():people
  let total=0
- const gaps=[],fresh=[],dupes=[],opportunities=[]
+ const gaps=[],fresh=[],dupes=[],opportunities=[],odds=[]
  for(let day=0;day<days;day++){
   if(visits)visits(day+1).forEach((value,i)=>people[i].visit=value)
   const before=last.size
   opportunities.push(0)
-  const automatic=mode==='분 단위'
+  odds.push({count:0,all:0,expected:0})
+  const pace=typeof mode==='function'?mode(day+1):mode
+  const automatic=pace==='분 단위'
   const step=automatic?count:240
   for(let slot=0;slot<1440/step;slot++)for(const p of order){
-   const minute=day*1440+slot*step+(automatic?order.indexOf(p)+1:mode==='하루 뒤'?240:order.indexOf(p))
+   const minute=day*1440+slot*step+(automatic?order.indexOf(p)+1:pace==='하루 뒤'?240:order.indexOf(p))
    if(beforeTurn?.(people,minute)===false)return
    const c=context(p,minute,random)
    c.stepMinutes=step
    prepare(p,people,c)
    const choices=candidates(book,p,people,c)
-   if(choices.some(e=>!last.has(e.number)))opportunities[day]++
+   if(mode==='공백'){
+    let totalWeight=0,newWeight=0
+    const stats=odds[day]
+    for(const option of drawPool(choices,log)){
+     stats.all++
+     totalWeight+=option.weight
+     if(!last.has(option.number)){
+      stats.count++
+      newWeight+=option.weight
+     }
+    }
+    assert(totalWeight>0)
+    if(newWeight>0)opportunities[day]++
+    stats.expected+=newWeight/totalWeight
+   }
    for(const e of choices){
     eligible.add(e.number)
     if(count===1)assert.equal(e.other,undefined)
@@ -70,7 +86,7 @@ function run(count,seed=706,book=scenes,days=30,mode="",visits,beforeTurn){
  const shares=counts.map(n=>100*n/(replies||1))
  const later=people.flatMap(p=>p.life.memories.filter(m=>m.number>=569&&m.number<=588)).length
  return {eligible,seen:new Set(last.keys()),people,shares,later,edges:edges.size,posts:notes.length,replies,saves:notes.filter(n=>n.saved!=null).length,
-  recalls:notes.filter(n=>n.recalled!=null).length,count,total,kinds:last.size,missing,skipped,fresh,opportunities,
+  recalls:notes.filter(n=>n.recalled!=null).length,count,total,kinds:last.size,missing,skipped,fresh,opportunities,odds,
   median:((gaps[Math.floor(gaps.length/2)]+gaps[Math.floor((gaps.length-1)/2)])/120).toFixed(1),dupes:dupes.length}
 }
 // Construct prerequisites independently of the random run, including rare inputs.
@@ -197,6 +213,29 @@ function verify(){
  assert.throws(()=>parseScenes(original,second.replace('| 114 | 외출','| 113 | 외출')))
 }
 verify()
+if(process.argv.includes('--replay')){
+ const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
+ console.log('# 같은 세계에서 공백 직전까지 돌아가면\n')
+ console.log('5년 보고서의 두 최장 공백을 골랐습니다. 첫날부터 공백 전날까지 원래 시드와 추첨 간격을 그대로 재현하고 다음 9일만 진행 방식을 바꿨습니다. 비교 기준은 인물별 시각을 1분씩 벌린 기존 실험입니다. 하루 뒤는 네 시간마다 다섯 명이 동시에, 분 단위는 매분 한 명씩 추첨합니다. 개인 소식은 제외했습니다.\n')
+ console.log('| 시드 | 시작일 | 전날까지 첫 발견 | 진행 | 추첨 | 일별 첫 발견 | 합계 |\n|---|---|---|---|---|---|---|')
+ for(const [seed,start] of [[707,1724],[708,1798]]){
+  let prefix
+  for(const name of ['기준','하루 뒤','분 단위']){
+   const {fresh,total}=run(5,seed,book,start+8,day=>day<start?'기준':name)
+   const before=fresh.slice(0,start-1),span=fresh.slice(start-1)
+   prefix??=before
+   assert.deepEqual(before,prefix)
+   assert.equal(span.length,9)
+   if(name==='기준')assert(span.every(n=>n===0))
+   const draws=total-30*(start-1)
+   assert.equal(draws,9*(name==='분 단위'?1440:30))
+   const sum=values=>values.reduce((a,b)=>a+b,0)
+   console.log('| '+[seed,start,sum(before),name,draws,span.join(' · '),sum(span)].join(' | ')+' |')
+  }
+ }
+ console.log('\n공백이 발생한 구간을 사후에 선택했으므로 진행 방식의 일반적인 효과로 해석할 수 없습니다. 재현 명령은 `node demo/simulate.mjs --replay`입니다.')
+ process.exit(0)
+}
 if(process.argv.includes('--pace')){
  const book=parseScenes(...Array.from({length:latestVolume},(_,i)=>read('daily-events-'+String(i+1).padStart(3,'0')+'.md')))
  const days=Number(process.argv[process.argv.indexOf('--pace')+1]??30)
@@ -204,7 +243,10 @@ if(process.argv.includes('--pace')){
  console.log('# 진행 방식별 첫 발견 비교\n')
  console.log('같은 다섯 명이 '+days+'일 동안 하루 뒤는 240분마다 전원, 분 단위는 매분 한 명씩 돌아가며 추첨합니다. 원고 추첨만 비교하며 등록 직후 행동, 개인 생활 소식과 저녁 후보는 제외합니다.\n')
  console.log('| 시드 | 진행 | 추첨 | 첫 발견 | 최장 공백(일) | 마지막 발견일 |\n|---|---|---|---|---|---|')
- for(const seed of [707,708])for(const mode of ['하루 뒤','분 단위']){
+ const seeds=process.argv.includes('--seed')?[Number(process.argv[process.argv.indexOf('--seed')+1])]:[707,708]
+ assert(seeds.every(Number.isSafeInteger))
+ const annual=[]
+ for(const seed of seeds)for(const mode of ['하루 뒤','분 단위']){
   const {total,kinds,fresh}=run(5,seed,book,days,mode)
   assert.equal(total,days*(mode==='하루 뒤'?30:1440))
   assert.equal(fresh.reduce((a,b)=>a+b,0),kinds)
@@ -214,8 +256,16 @@ if(process.argv.includes('--pace')){
    longest=Math.max(gap,longest)
   }
   console.log('| '+[seed,mode,total,kinds,longest,fresh.findLastIndex(Boolean)+1].join(' | ')+' |')
+  if(days===1825){
+   const years=Array.from({length:5},(_,i)=>fresh.slice(i*365,(i+1)*365).reduce((a,b)=>a+b,0))
+   annual.push('| '+[seed,mode,...years].join(' | ')+' |')
+  }
  }
- console.log('\n재현 명령은 `node demo/simulate.mjs --pace '+days+'`입니다.')
+ if(annual.length){
+  console.log('\n| 시드 | 진행 | 1년 | 2년 | 3년 | 4년 | 5년 |\n|---|---|---|---|---|---|---|')
+  console.log(annual.join('\n'))
+ }
+ console.log('\n재현 명령은 `node demo/simulate.mjs --pace '+days+(seeds.length===1?' --seed '+seeds[0]:'')+'`입니다.')
  process.exit(0)
 }
 if(process.argv.includes('--long')){
@@ -227,7 +277,7 @@ if(process.argv.includes('--long')){
  console.log('| 인원 | 시드 | 1년 | 2년 | 3년 | 4년 | 5년 | 합계 | 14집부터 발견 | 두 경험을 이은 발견 | 3집 파생 발견 | 마지막 발견일 | 최장 공백(일) | 후보만 됨 | 후보 미진입 |')
  console.log('|---'.repeat(15)+'|')
  for(const count of [1,2,5])for(const seed of [706,707,708]){
-  const {eligible,seen,fresh,kinds,opportunities}=run(count,seed,book,365*5)
+  const {eligible,seen,fresh,kinds,opportunities,odds}=run(count,seed,book,365*5,"공백")
   const years=Array.from({length:5},(_,i)=>fresh.slice(i*365,(i+1)*365).reduce((a,b)=>a+b,0))
   assert.equal(years.reduce((a,b)=>a+b,0),kinds)
   let gap=0,longest=0
@@ -241,15 +291,19 @@ if(process.argv.includes('--long')){
    while(i<fresh.length&&!fresh[i])i++
    if(i-start!==longest)continue
    const draws=opportunities.slice(start,i)
-   intervals.push('| '+[count,seed,start+1,i,draws.filter(n=>!n).length,draws.filter(Boolean).length,draws.join(' · ')].join(' | ')+' |')
+   const span=odds.slice(start,i)
+   const sum=key=>span.reduce((a,x)=>a+x[key],0)
+   const poolShare=(100*sum('count')/sum('all')).toFixed(2)
+   const chance=(100*sum('expected')/(6*count*span.length)).toFixed(2)
+   intervals.push('| '+[count,seed,start+1,i,draws.filter(n=>!n).length,draws.filter(Boolean).length,poolShare,chance,draws.join(' · ')].join(' | ')+' |')
   }
   const stories=[...seen].filter(n=>+n>=997).length
   const joined=[...seen].filter(n=>+n>=2797&&+n<=3156).length
   console.log('| '+[count,seed,...years,kinds,stories,joined,[...seen].filter(n=>+n>=3661).length,fresh.findLastIndex(Boolean)+1,longest,eligible.size-kinds,size-eligible.size].join(' | ')+' |')
  }
  console.log('\n후보만 됨은 조건이 맞았지만 한 번도 당첨되지 않은 번호입니다. 후보 미진입에는 앞 장면 미발견, 상대 부재, 시간대와 설정 등 여러 이유가 섞여 있습니다. 시뮬레이션의 미진입만으로 원고 오류를 판단할 수 없습니다. 공백은 해의 경계를 포함해 셉니다.\n')
- console.log('## 최장 공백의 원인\n\n첫날을 1일로 세며 동률은 모두 표시합니다. 마지막 열은 각 날짜에 미발견 번호가 하나라도 포함된 추첨 횟수입니다. 하루 전체 추첨은 인원 × 6회입니다.\n')
- console.log('| 인원 | 시드 | 시작일 | 종료일 | 새 후보 없음(일) | 있었지만 미당첨(일) | 일별 기회 |\n|---|---|---|---|---|---|---|')
+ console.log('## 최장 공백의 원인\n\n첫날을 1일로 세며 동률은 모두 표시합니다. 최근 10건을 제외한 실제 추첨 후보를 기준으로 셉니다. 미발견 비율은 후보 등장 횟수 기준이며 당첨 확률은 각 추첨에서 미발견 후보의 비중 합을 전체 비중 합으로 나눈 값의 산술평균입니다. 이미 공백으로 관찰된 구간의 값으로 미래의 공백 확률을 뜻하지 않습니다. 마지막 열은 각 날짜에 미발견 번호가 하나라도 포함된 추첨 횟수입니다. 하루 전체 추첨은 인원 × 6회입니다.\n')
+ console.log('| 인원 | 시드 | 시작일 | 종료일 | 새 후보 없음(일) | 있었지만 미당첨(일) | 미발견 비율(%) | 평균 당첨 확률(%) | 일별 기회 |\n|---|---|---|---|---|---|---|---|---|')
  console.log(intervals.join('\n')+'\n')
  console.log('재현 명령은 `node demo/simulate.mjs --long`입니다.')
  process.exit(0)

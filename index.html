@@ -188,7 +188,7 @@ body.done .layout{display:block}
 #backup summary{cursor:pointer;font-size:13px;white-space:nowrap;width:fit-content;margin-left:auto;padding:9px 0}
 #backup summary:hover{text-decoration:underline}
 .save-row:has(#backup[open]){display:block}
-.save-row:has(#backup[open]) #storage{float:left;max-width:calc(100% - 136px);padding-top:9px}
+.save-row:has(#backup[open])>div{float:left;max-width:calc(100% - 136px);padding-top:9px}
 .backup-panel{clear:both;padding:12px;background:var(--paper);border:1px solid var(--line);color:var(--ink);font-size:14px;overflow-wrap:anywhere}
 #backup select,#backup input,#backup button{max-width:100%;margin:4px 0;min-height:38px}
 #backup output{display:block;white-space:pre-line;margin:8px 0}
@@ -307,7 +307,7 @@ dialog aside,dialog #jump,#shell [hidden]{display:none}
 <footer><span id="clock"></span><div class="actions"><button class="plain" id="pause">잠시 멈춤</button><button class="plain" id="day">하루 뒤</button><button class="plain" id="advance">잠시 뒤 ▷</button></div></footer>
 </div>
 <div class="save-row">
-<span id="storage" role="status"></span>
+<div><span id="storage" role="status"></span> <button type="button" id="retryLocal" class="back" hidden>다시 저장</button></div>
 <details id="backup" hidden>
 <summary>백업과 이어하기</summary>
 <div class="backup-panel">
@@ -688,26 +688,48 @@ for(const [code,admin,zone,latitude,...names] of cityRows){
   let index=2
   while(cityInfo.has(label))label=base+' ('+admin+' '+(index++)+'), '+country
  }
+ // The import orders rows by population, including homonyms.
+ const rank=cityInfo.size
  cityInfo.set(label,{zone:zoneNames[zone],latitude})
  const search='\n'+names.join('\n').toLowerCase()+'\n'+regionKeys[code].join('\n')+'\n'+admin.toLowerCase()+'\n'+state+'\n'
- if(existing)existing.search+=search
- else places.push({label,search})
+ if(existing){
+  existing.search+=search
+  existing.rank=rank
+ }else places.push({label,search,rank})
 }
 cityRows.length=0
 let lastQuery,results
 function findPlaces(query){
  const text=query.trim().toLowerCase()
  if(text===lastQuery)return results
- const words=text.split(/[\s,，]+/).filter(Boolean)
+ const words=text.split(/[\s,，()]+/).filter(Boolean)
  if(!words.length)return []
  const exact=[],partial=[]
  const country=countryAliases.get(text)
+ const byCountry=country&&(!/^[a-z]{2}$/.test(text)||text==='uk')
+ // A country after a comma is unambiguous. Keep bare state codes (MA,
+ // CA, IN, ...) searchable when there is no comma.
+ const parts=text.split(/[,，]/)
+ const suffix=parts.length===2&&countryAliases.get(parts[1].trim())
+ const terms=suffix?parts[0].split(/[\s()]+/).filter(Boolean):words.map(w=>
+  words.length>1&&['uk','usa','한국'].includes(w)?countryAliases.get(w):w)
+ const label=query.trim().replace(/\s*[,，]\s*/,', ')
+ if(cityInfo.has(label))return [label]
  for(const p of places){
-  if(country&&(!/^[a-z]{2}$/.test(text)||text==='uk')?p.label.endsWith(', '+country):words.every(word=>p.search.includes(word)))
-   (p.search.includes('\n'+words[0]+'\n')?exact:partial).push(p.label)
+  if(byCountry){
+   if(p.label.endsWith(', '+country))partial.push(p.label)
+   continue
+  }
+  if(suffix&&!p.label.endsWith(', '+suffix))continue
+  if(!terms.every(word=>p.search.includes(word)))continue
+  if(p.search.includes('\n'+words[0]+'\n'))exact.push(p)
+  else partial.push(p.label)
  }
+ // Preserve the curated country and abbreviation order for broad searches.
+ if(words.length===1&&!country&&text.length>1)
+  exact.sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity))
  lastQuery=text
- results=exact.concat(partial)
+ results=exact.map(p=>p.label).concat(partial)
  return results
 }
 function countryName(value){
@@ -775,6 +797,18 @@ const hobbyStories={
  운동:['공원 한 바퀴를 도는 동안 만난 강아지 수를 운동 일지에 적었습니다.','운동 일지에 ‘세 바퀴, 여덟 마리, 지난번 만난 애 둘’이라고 적었습니다.']
 }
 
+// Revisit a detail from the completed pair after the usual 30-day interval.
+const hobbyReturns={
+ 독서:['새 책에 꽂을 영수증을 고르다 지난번 세탁소 영수증을 발견했습니다.','세탁소 영수증 뒤에 다 읽은 책 제목을 적었습니다. 바지 두 벌 아래에 소설 한 권입니다.'],
+ 기타:['별 두 개가 있던 코드표에 작은 별을 하나 더 그렸습니다.','새로 그린 별을 지웠습니다. 손가락이 편한 자리에 다시 그렸습니다.'],
+ 작곡:['전자레인지 소리가 들어간 녹음을 다시 듣고 마지막 부분만 잘라 냈습니다.','잘라 낸 ‘띵’을 맨 앞으로 옮겼습니다. 이번에는 시작 신호 같습니다.'],
+ 요리:['점이 잔뜩 찍힌 조리법을 펼치고 가장 작은 숟가락을 꺼냈습니다.','국을 한 냄비 더 끓였습니다. 이번에는 점 세 개로 끝났습니다.'],
+ 사진:['‘맑음’을 찍었던 창문에 파란 양말이 걸렸습니다. 사진 제목을 한참 고민했습니다.','파란 양말 사진도 ‘맑음’으로 저장했습니다. 파일 이름 끝에 숫자 2가 붙었습니다.'],
+ 그림:['두 장에 걸쳐 그린 고양이를 다시 그렸습니다. 이번에는 꼬리부터 시작했습니다.','고양이 수염을 그리려고 종이를 한 장 더 붙였습니다.'],
+ 자전거:['종을 울리던 다리 밑에서 자전거를 세우고 손뼉과 종소리를 번갈아 내 봤습니다.','다리 밑을 그냥 지나쳤다가 자전거를 돌렸습니다. 종을 딱 한 번 울렸습니다.'],
+ 운동:['운동 일지에 강아지 이름을 쓸 칸을 만들었습니다. 이름을 아는 강아지는 없습니다.','운동 일지 첫 칸에 ‘항상 반대로 도는 흰 애’라고 적었습니다.']
+}
+
 function lifeEpisodes(p,minute=0,season){
  const rows=[]
  function add(key,fields,text,next,delay=1){
@@ -782,9 +816,11 @@ function lifeEpisodes(p,minute=0,season){
  }
  const cash=spendingMoney(p,minute)
  for(const [name,pair] of Object.entries(hobbyStories)){
-  const key='hobby-'+name
-  if((Array.isArray(p.hobbies)?p.hobbies.includes(name):p.hobbies===name)&&p.life?.episodeDates?.[key]==null)
-   add(key,'hobbies',...pair)
+  if(!(Array.isArray(p.hobbies)?p.hobbies.includes(name):p.hobbies===name))continue
+  const dates=p.life?.episodeDates
+  if(dates?.['hobby-'+name]==null)add('hobby-'+name,'hobbies',...pair)
+  else if(dates['finished-'+name]!=null&&minute-dates['finished-'+name]>=43200&&dates['return-'+name]==null)
+   add('return-'+name,'hobbies',...hobbyReturns[name])
  }
  const frugal=p.priority==='오래 쓰기'||p.spending==='절약형'
  const hands=p.skill==='수리'||p.talent==='손재주'
@@ -1705,9 +1741,12 @@ function candidates(scenes,p,people,c){
  }
  return options
 }
-function choose(options,log,random=Math.random){
+function drawPool(options,log){
  const recent=log.slice(0,10)
- const available=options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+ return options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+}
+function choose(options,log,random=Math.random){
+ const available=drawPool(options,log)
  let value=random()*available.reduce((sum,e)=>sum+e.weight,0)
  return available.find(e=>(value-=e.weight)<0)??available.at(-1)
 }
@@ -1893,6 +1932,38 @@ const hobbies={
  자전거:'강변을 따라 한 바퀴 도는 자전거 타기가 취미가 됐습니다.',
  운동:'아침마다 공원을 두 바퀴씩 돌다 운동이 취미가 됐습니다.'
 }
+// Reuse the diary timestamps from earlier versions when they still exist.
+// A due time alone is not evidence that a follow-up actually happened.
+const hobbyMilestones=new Map()
+const hobbyChapters=Object.entries(hobbyStories).map(([name,pair])=>{
+ const stages=['started-','hobby-','finished-','return-','revisited-']
+ const entries=[hobbies[name],...pair,...hobbyReturns[name]].map((text,i)=>{
+  const key=stages[i]+name
+  hobbyMilestones.set(text,key)
+  return {key,text}
+ })
+ return {name,entries}
+})
+function rememberHobby(state,entry){
+ const key=hobbyMilestones.get(entry.text)
+ if(!key)return
+ state.episodeDates??={}
+ state.episodeDates[key]??=entry.at
+}
+function hobbyArchive(state,tick){
+ const groups=[]
+ for(const chapter of hobbyChapters){
+  const entries=[]
+  for(const {key,text} of chapter.entries){
+   const minute=state.episodeDates?.[key]
+   if(Number.isSafeInteger(minute)&&minute>=0&&minute<=tick)
+    entries.push({minute,text})
+  }
+  if(entries.length)groups.push({scene:{chapter:'취미 · '+chapter.name},entries,at:entries.at(-1).minute})
+ }
+ return groups
+}
+
 function discoverHobby(p,minute,random){
  const day=Math.floor((minute-(p.joined??0))/1440)
  if(p.hobbies?.length||day<1||day<=(p.life.hobbyCheckDay??0))return
@@ -1911,10 +1982,14 @@ function personalEpisode(p,minute,random=Math.random,start=epoch){
  if(pending&&minute>=pending.due){
   delete state.pendingEpisode
   state.episodeAt=minute
+  rememberHobby(state,{text:pending.next,at:minute})
   return pending.next
  }
  const hobby=discoverHobby(p,minute,random)
- if(hobby)return hobby
+ if(hobby){
+  rememberHobby(state,{text:hobby,at:minute})
+  return hobby
+ }
  if(pending)return
  if(minute-(state.episodeAt??-Infinity)<1440)return
  const latitude=cityInfo.get(p.home)?.latitude
@@ -1926,7 +2001,10 @@ function personalEpisode(p,minute,random=Math.random,start=epoch){
  const first=state.episodeAt==null
  const personal=options.filter(row=>!row.fields.includes('home'))
  if(first?(!personal.length&&random()>.08):random()>.22)return
- const pool=first&&personal.length?personal:options
+ // Keep the normal timing and all pending follow-ups. Give an unstarted
+ // hobby the next open personal slot so a long profile cannot bury it.
+ const unstarted=personal.filter(row=>row.key.startsWith('hobby-'))
+ const pool=unstarted.length?unstarted:first&&personal.length?personal:options
  const row=pool[Math.floor(random()*pool.length)]
  state.episodeDates??={}
  state.episodeDates[row.key]=minute
@@ -2127,6 +2205,9 @@ function setupBackup(){
     const s=p.life
     check(p.id===i&&typeof p.name==='string'&&typeof p.home==='string'&&typeof p.action==='string')
     check(p.customZone==null||typeof p.customZone==='string')
+    check(s.residences==null||Array.isArray(s.residences)&&s.residences.every((r,j,list)=>
+     object(r)&&typeof r.home==='string'&&r.home.trim()&&typeof r.customZone==='string'&&
+     Number.isSafeInteger(r.until)&&r.until>=(p.joined??0)&&r.until<=tick&&(!j||r.until>list[j-1].until)))
     check(s.diary==null||Array.isArray(s.diary)&&s.diary.length<=40&&s.diary.every(e=>minute(e.at)&&typeof e.text==='string'))
     check(s.pendingEpisode==null||minute(s.pendingEpisode.due)&&typeof s.pendingEpisode.next==='string')
     check(s.episodeDates==null||object(s.episodeDates)&&Object.values(s.episodeDates).every(minute))
@@ -2147,6 +2228,19 @@ function setupBackup(){
    })
   }
  }
+ // Show the same personal world on both sides, even if a legacy roster
+ // happened to be on screen when the file was made.
+ function summary(ws){
+  const {people,threads,tick,start}=ws[1]
+  const photos=people.filter(p=>p.photo).length
+  const replies=threads.reduce((n,t)=>n+t[3].length,0)
+  const memories=people.reduce((n,p)=>n+p.life.memories.length,0)
+  const when=people.length?new Date((start??epoch)+tick*60000).toLocaleString('ko-KR',{
+   timeZone:'Asia/Seoul',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  })+' (한국 시각)':'아직 시작하지 않음'
+  const legacy=ws[0].people.some(p=>p.joined!=null||p.today!=null)?' · 이전 인명부 포함':''
+  return when+'\n인물 '+people.length+'명 · 사진 '+photos+'장 · 게시글 '+threads.length+'건 · 댓글 '+replies+'건 · 관계 기억 '+memories+'건'+legacy
+ }
  async function preview(read){
   const ticket=reset('백업을 확인하고 있습니다.')
   try{
@@ -2158,8 +2252,9 @@ function setupBackup(){
    check(checksum(data)===crc,'데이터가 손상되었습니다. 원본을 다시 복사해 주세요.')
    validate(data)
    if(ticket!==generation)return
-   const counts=ws=>'인물 '+ws[1].people.length+'명'+(ws[0].people.some(p=>p.joined!=null||p.today!=null)?' · 이전 버전 인명부 포함':'')
-   info.textContent='현재　'+counts(worlds)+'\n백업　'+counts(data.worlds)+'\n'+new Date(data.at).toLocaleString('ko-KR')+' · '+(data.paused?'일시 정지':'생활 중')+'\n교체 직전의 브라우저 기록은 한 번만 보관합니다.'
+   info.textContent='현재 게임　'+summary(worlds)+'\n\n불러올 게임　'+summary(data.worlds)+
+    '\n\n파일 저장 시각　'+new Date(data.at).toLocaleString('ko-KR')+' (기기 시각) · '+(data.paused?'일시 정지':'생활 중')+
+    '\n교체 직전의 브라우저 기록은 한 번만 보관합니다.'
    candidate=data
    apply.hidden=false
   }catch(e){
@@ -2218,15 +2313,27 @@ const icons={
  mail:'M0 3h16v11H0zM2 7v5h12V7h-2v2h-2v1H6V9H4V7zM3 5v1h2v1h2v1h2V7h2V6h2V5z'
 }
 const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
+// Edits happen after the events already recorded at this tick. A second
+// edit in the same minute has no intervening events to reassign.
+function rememberResidence(p,next,minute){
+ if(p.home===next.home&&(p.customZone||'')===(next.customZone||''))return
+ const history=p.life.residences??=[]
+ if(history.at(-1)?.until===minute)return
+ history.push({until:minute,home:p.home,customZone:p.customZone||''})
+}
+function residenceAt(p,minute){
+ if(minute==null)return p
+ return p.life?.residences?.find(place=>minute<=place.until)??p
+}
 function stamp(minute,id){
  const date=new Date(worldStart()+minute*60000)
- const home=person(id).home,zone=zoneFor(home,person(id).customZone)
+ const {home,customZone}=residenceAt(person(id),minute),zone=zoneFor(home,customZone)
  const city=esc(home.split(/[,，]/)[0].trim())
  const format=timeZone=>new Intl.DateTimeFormat('en-US',{timeZone,month:'2-digit',day:'2-digit',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(',','')
  const kst='한국 '+format('Asia/Seoul')
  const time=`<time class="stamp" datetime="${date.toISOString()}">${kst}</time>`
- if(!zone)return time+' <small>현지 시각 미지원</small>'
+ if(!zone)return time+' <small>'+city+' · 현지 시각 미지원</small>'
  return `<button type="button" class="stamp-toggle" aria-pressed="false" title="작성자 현지 시각 전환" data-kst="${kst}" data-local="${city} ${format(zone)}">${time}</button>`
 }
 const byline=(id,minute)=>`<div class="byline">${author(id)}${stamp(minute,id)}</div>`
@@ -2255,8 +2362,10 @@ function local(p,t=world.tick){
  return localClock(p.home,t,p.customZone,worldStart())?.time??''
 }
 const heading=(key,title,more='')=>`<div class="title line"><h2>${icon(key)}${title}</h2>${more}</div>`
-function row(p,event,home=p.home.split(/[,，]/)[0]){
- const t=local(p,event?.at)
+function row(p,event,home){
+ const place=residenceAt(p,event?.at)
+ home??=place.home.split(/[,，]/)[0]
+ const t=local(place,event?.at)
  return `<div class="item">${avatar(p)}<div><div class="meta">${author(p.id)}<small>${esc(home)}</small><time>${t}</time>${event?'<small>'+elapsed(world.tick-event.at)+'</small>':''}</div><p>${esc(event?.text??p.action)}</p></div></div>`
 }
 const add=()=>link('new','＋ 사람 등록')
@@ -2264,8 +2373,8 @@ const roster=()=>heading('people','사람들 · '+world.people.length,add())+wor
 const historyRows=(events)=>events.map(e=>row(person(e.id),e)).join('')
 let query=''
 function newsRow(event){
- const p=person(event.id), t=local(p,event.at), age=world.tick-event.at
- return `<div class="item news"><div class="meta">${author(p.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
+ const p=residenceAt(person(event.id),event.at), t=local(p,event.at), age=world.tick-event.at
+ return `<div class="item news"><div class="meta">${author(event.id)}<small>${esc(p.home.split(/[,，]/)[0])}</small><time>${t}</time><small>${age?age+'분 전':'방금'}</small></div><p>${esc(event.text)}</p></div>`
 }
 function profileSummary(p){
  return [p.age&&'만 '+p.age+'세',p.mbti,p.hobbies?.length&&'취미 · '+p.hobbies,p.bio].filter(Boolean).join(' · ')
@@ -2340,11 +2449,9 @@ function relationships(p){
 }
 // The short home feed can expire. These one-off scenes already have durable
 // timestamps, so a new save format or a second copy of the text isn't needed.
-function storyArchive(p){
+function storyGroups(p){
  const {firstDay}=p.life
- const groups=[]
- const date=new Intl.DateTimeFormat('ko-KR',{timeZone:zoneFor(p.home,p.customZone)??'Asia/Seoul',
-  year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const groups=hobbyArchive(p.life,world.tick)
  for(let first=997;dailyScenes[first];first+=6){
   const entries=[]
   for(let n=first;n<first+6;n++){
@@ -2352,28 +2459,76 @@ function storyArchive(p){
    if(firstDay[n]==null||!Number.isSafeInteger(minute)||minute<0||minute>world.tick)continue
    entries.push({minute,text:dailyScenes[n].text})
   }
-  if(entries.length)groups.push({entries,scene:dailyScenes[first],at:entries.at(-1).minute})
+  if(entries.length)groups.push({first,entries,scene:dailyScenes[first],at:entries.at(-1).minute})
  }
- if(!groups.length)return ''
- const rows=groups.sort((a,b)=>b.at-a.at).map(({scene,entries})=>{
-  const sources=scene.requires?.filter(n=>firstDay[n]!=null).map(n=>esc(dailyScenes[n].chapter))
-  const lead=sources?.length===2?'<p>앞 이야기 · '+sources.join(' / ')+'</p>':''
+ return groups
+}
+function storyArchive(p){
+ const count=storyGroups(p).length
+ return count?'<details id="archive" data-owner="'+p.id+'"><summary>이어진 생활 이야기 · '+count+'편</summary></details>':''
+}
+// Keep collapsed profiles small, including after several years of play.
+function openArchive(archive){
+ if(archive.querySelector('input'))return
+ const p=person(+archive.dataset.owner)
+ const groups=storyGroups(p)
+ const dates=new Map()
+ function label(minute){
+  const {home,customZone}=residenceAt(p,minute)
+  const zone=zoneFor(home,customZone),timeZone=zone??'Asia/Seoul'
+  if(!dates.has(timeZone))dates.set(timeZone,new Intl.DateTimeFormat('ko-KR',{timeZone,
+   year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}))
+  return esc(home)+' · '+dates.get(timeZone).format(worldStart()+minute*60000)+(zone?'':' (한국 시각)')
+ }
+ const known=new Set(groups.map(g=>g.first).filter(Boolean))
+ const children=new Map()
+ for(const {first,scene} of groups){
+  for(const parent of scene.requires??[]){
+   if(!known.has(parent))continue
+   if(!children.has(parent))children.set(parent,[])
+   children.get(parent).push(first)
+  }
+ }
+ function related(title,ids){
+  const buttons=(ids??[]).filter(id=>known.has(id)).map(id=>
+   '<button type="button" class="back" data-chapter="'+id+'">'+esc(dailyScenes[id].chapter)+'</button>')
+  return buttons.length?'<p class="related">'+title+' · '+buttons.join(' / ')+'</p>':''
+ }
+ const rows=groups.sort((a,b)=>b.at-a.at).map(({first,scene,entries})=>{
+  const lead=related('앞 이야기',scene.requires)
+  const later=related('이어진 이야기',children.get(first))
   const index=scene.action?storyThread(scene,p,world.people,world.tick):null
   const source=index!=null&&world.threads[index]?'<p>'+link('post/'+index,'원글 · '+esc(world.threads[index][1]),'back')+'</p>':''
-  return '<details class="chapter"><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
-   entries.map(e=>'<p><small>'+date.format(worldStart()+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
+  return '<details class="chapter"'+(first?' id="chapter-'+first+'"':'')+'><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
+   entries.map(e=>'<p><small>'+label(e.minute)+'</small><br>'+esc(e.text)+'</p>').join('')+later+'</details>'
  }).join('')
- return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
-  '<input type="search" aria-label="생활 이야기 검색" placeholder="제목이나 내용으로 찾기">'+
-  `<small>${zoneFor(p.home,p.customZone)?'현재 도시':'한국 시각'} 기준 · 최근에 이어진 순서</small>`+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
+ archive.insertAdjacentHTML('beforeend','<input type="search" aria-label="생활 이야기 검색" placeholder="제목, 내용, 도시로 찾기">'+
+  '<small>기록 당시 도시 기준 · 최근에 이어진 순서</small>'+rows+'<p hidden>일치하는 이야기가 없습니다.</p>')
 }
+page.addEventListener('toggle',e=>{
+ if(e.target.id==='archive'&&e.target.open)openArchive(e.target)
+},true)
+page.addEventListener('click',e=>{
+ const button=e.target.closest('#archive [data-chapter]')
+ if(!button)return
+ const target=document.getElementById('chapter-'+button.dataset.chapter)
+ if(!target)return
+ const search=$('#archive input')
+ if(target.hidden){
+  search.value=''
+  search.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+ target.open=true
+ target.querySelector('summary').focus({preventScroll:true})
+ target.scrollIntoView({block:'start'})
+})
 page.addEventListener('input',e=>{
  if(!e.target.matches('#archive input'))return
  const term=e.target.value.trim().toLowerCase()
  const archive=e.target.parentElement
  let found=false
  for(const item of archive.querySelectorAll('.chapter')){
-  item.hidden=!item.textContent.toLowerCase().includes(term)
+  item.hidden=!!term&&![...item.children].some(node=>!node.classList.contains('related')&&node.textContent.toLowerCase().includes(term))
   if(!item.hidden)found=true
  }
  archive.lastElementChild.hidden=found
@@ -2438,14 +2593,37 @@ function clock(){
  $('#pause').textContent=paused?'이어 보기':'잠시 멈춤'
  $('#day').disabled=$('#advance').disabled=$('#pause').disabled=!world.people.length
 }
+// Navigation state belongs to this tab. It never travels in a backup.
+function archivePosition(){
+ const archive=$('#archive')
+ if(!archive?.open)return
+ openArchive(archive)
+ const chapters=[...archive.querySelectorAll('.chapter')]
+ return {term:archive.querySelector('input').value,
+  open:chapters.flatMap((node,i)=>node.open?[i]:[]),
+  focus:chapters.findIndex(node=>node.contains(document.activeElement))}
+}
+function restoreArchive(position){
+ const archive=$('#archive')
+ if(!position||!archive)return
+ archive.open=true
+ openArchive(archive)
+ const chapters=archive.querySelectorAll('.chapter')
+ for(const i of position.open)if(chapters[i])chapters[i].open=true
+ const input=archive.querySelector('input')
+ input.value=position.term
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+ return chapters[position.focus]?.querySelector('[data-to]')
+}
 function go(to,reset=false){
- let y=0
+ let y=0,position
  if(reset){stack=[];query=''}
- else if(to==='back')({view:to,y}=stack.pop())
- else stack.push({view,y:scrollY})
+ else if(to==='back')({view:to,y,position}=stack.pop())
+ else stack.push({view,y:scrollY,position:archivePosition()})
  view=to
  renderPage()
- page.focus({preventScroll:true})
+ const focus=restoreArchive(position)??page
+ focus.focus({preventScroll:true})
  scrollTo(0,y)
 }
 $('main').onclick=e=>{
@@ -2559,7 +2737,7 @@ function nextAction(p,stepMinutes=240){
  return entry.text
 }
 $('#advance').onclick=()=>{advance();if(view==='home'||view==='history')renderPage();else go('home',true)}
-setInterval(()=>{if(!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!$('#backup').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
+setInterval(()=>{if(!locked&&!localSaveFailed&&!cloud.blocked&&!cloud.busy&& !$('#shell').inert&&!$('#account').open&&!$('#backup').open&&!paused&&!document.hidden&&view==='home'&&!scrollY&&!page.contains(document.activeElement.closest('button'))&&!dialog.open&&world.people.length){advance();renderPage()}},20000)
 function releaseDraft(url){
  if(url!==editing?.photo)URL.revokeObjectURL(url)
 }
@@ -2585,6 +2763,7 @@ form.onsubmit=e=>{
  p.today=calendar().key
  if(editing){
   if(editing.photo!==photo){editing.life.photoChanged=true;URL.revokeObjectURL(editing.photo)}
+  rememberResidence(editing,p,world.tick)
   Object.assign(editing,p)
  }else{
   editing={...p,joined:world.tick,id:world.people.length,life:life()}
@@ -2642,7 +2821,23 @@ function resizePhoto(img){
 const saveKey='nothing-much.v1:'+location.pathname
 const storageStatus=$('#storage')
 const slotMs=4*60*60*1000
-let previous=null,locked=false
+let previous=null,locked=false,localSaveFailed=false
+const retryLocal=$('#retryLocal')
+retryLocal.onclick=()=>checkpoint()
+function lockLocal(){
+ locked=true
+ retryLocal.hidden=true
+ storageStatus.textContent='다른 탭에서 저장했습니다. 자동 진행과 저장을 멈췄습니다. 이 탭의 기록이 필요하면 백업을 내려받은 뒤 새로고침하세요.'
+}
+window.addEventListener('storage',event=>{
+ if(locked||cloud.token||event.key!==saveKey&&event.key!==null)return
+ // The queued event may be older than a successful write from this tab.
+ try{
+  if(event.storageArea===localStorage&&localStorage.getItem(saveKey)!==previous)lockLocal()
+ }catch{
+  // A browser permission change is handled by the next checkpoint.
+ }
+})
 function checkpoint(at=Date.now(),catchUp=false){
  if(locked||cloud.blocked)return
  if(cloud.token){
@@ -2651,16 +2846,19 @@ function checkpoint(at=Date.now(),catchUp=false){
  }
  try{
   if(localStorage.getItem(saveKey)!==previous){
-   locked=true
-   storageStatus.textContent='다른 탭에서 저장했습니다. 새로고침하면 최신 기록을 불러옵니다. 이 탭은 저장을 멈췄습니다.'
+   lockLocal()
    return
   }
   const snapshot=saveJSON({...snapshotData(),at})
   localStorage.setItem(saveKey,snapshot)
   previous=snapshot
+  localSaveFailed=false
+  retryLocal.hidden=true
   storageStatus.textContent='이 브라우저에 사진과 진행 상황을 저장했습니다.'
  }catch{
-  storageStatus.textContent='저장하지 못했습니다. 브라우저 저장 권한과 남은 공간을 확인해 주세요.'
+  localSaveFailed=true
+  retryLocal.hidden=false
+  storageStatus.textContent='저장하지 못해 자동 진행을 멈췄습니다. 닫기 전에 백업을 내려받거나 저장 권한과 여유 공간을 확인한 뒤 다시 저장하세요.'
  }
 }
 function resume(source,now=Date.now()){
@@ -2677,6 +2875,7 @@ function resume(source,now=Date.now()){
    if(!Array.isArray(w.threads)||!Array.isArray(w.log)||!Number.isFinite(w.tick))throw Error()
    w.people.forEach((p,i)=>{
     if(p.id!==i||!p.life?.notes||!p.life.memories||typeof p.home!=='string'||typeof p.name!=='string')throw Error()
+    for(const entry of p.life.diary??[])rememberHobby(p.life,entry)
    })
   }
   worlds.splice(0,2,...data.worlds)

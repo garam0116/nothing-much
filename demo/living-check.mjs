@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {findPlaces,cityInfo} from '../phase1/locations.mjs'
 import {lifeEpisodes,spendingMoney,livingFields} from '../phase1/living.mjs'
-import {personalEpisode,zoneFor,localClock,life,context,parseScenes,candidates,applyScene,latestVolume} from './daily.mjs'
+import {hobbyArchive,personalEpisode,zoneFor,localClock,life,context,parseScenes,candidates,applyScene,latestVolume} from './daily.mjs'
 const scenes=parseScenes(...Array.from({length:latestVolume},(_,i)=>readFileSync('daily-events-'+String(i+1).padStart(3,'0')+'.md','utf8')))
 const home='케임브리지, 영국'
 assert.equal(findPlaces('Cambridge')[0],home)
@@ -83,7 +83,45 @@ for(let i=0;i<8;i++){
  assert.equal(personalEpisode(restored,3119,()=>0),undefined)
  assert.equal(personalEpisode(restored,3120,()=>0),row.next)
  assert(!lifeEpisodes(restored,90000).some(r=>r.key===row.key))
+ assert.equal(hobbyArchive(restored.life,3120)[0].entries.length,3)
+ const due=3120+30*1440
+ const retry='return-'+p.hobbies
+ assert(!lifeEpisodes(restored,due-1).some(r=>r.key===retry))
+ assert(!lifeEpisodes({...restored,hobbies:''},due).some(r=>r.key===retry))
+ const later=lifeEpisodes(restored,due).find(r=>r.key===retry)
+ assert(later)
+ assert.equal(personalEpisode(restored,due,()=>0),later.text)
+ const resumed=JSON.parse(JSON.stringify(restored))
+ assert.equal(hobbyArchive(resumed.life,due)[0].entries.length,4)
+ assert.equal(personalEpisode(resumed,due+1500,()=>0),later.next)
+ const archive=hobbyArchive(resumed.life,due+1500)[0].entries
+ assert.deepEqual(archive.map(e=>e.minute),[1440,1680,3120,due,due+1500])
+ assert.equal(new Set(archive.map(e=>e.text)).size,5)
+ assert(!lifeEpisodes(resumed,due+99999).some(r=>r.key===retry))
 }
 assert.equal(acquired.size,8)
 assert.equal(lifeEpisodes({hobbies:['사진','독서']}).filter(r=>r.key.startsWith('hobby-')).length,2)
 console.log('여덟 취미의 첫 장면, 복원 후 후속 시각, 장기 중복 방지 OK')
+
+const busy={life:life(),joined:0,priority:'나누기',dream:'개인전',language:'영어'}
+const firstDream=personalEpisode(busy,0,()=>.99)
+assert.match(firstDream,/개인전/)
+const promised={...busy.life.pendingEpisode}
+assert.match(personalEpisode(busy,1440,()=>0),/독서/)
+assert.deepEqual(busy.life.pendingEpisode,promised)
+assert.equal(personalEpisode(busy,promised.due,()=>0),promised.next)
+assert.equal(personalEpisode(busy,promised.due+1439,()=>0),undefined)
+assert.equal(personalEpisode(busy,promised.due+1440,()=>.99),undefined)
+assert.match(personalEpisode(busy,promised.due+1680,()=>0),/책갈피/)
+assert.match(personalEpisode(busy,promised.due+3120,()=>0),/바지/)
+assert.match(personalEpisode(busy,promised.due+4560,()=>0),/패치/)
+console.log('기존 예약과 휴식, 취미 우선 배정, 다른 생활 주제로 복귀 OK')
+
+for(const q of ['Cambridge UK','Cambridge, UK','UK Cambridge','Cambridge, United Kingdom','케임브리지，영국']){
+ assert.equal(findPlaces(q)[0],home,q)
+}
+assert.deepEqual(findPlaces('London').slice(0,2),['런던, 영국','런던, 캐나다'])
+assert.equal(findPlaces('런던, 캐나다')[0],'런던, 캐나다')
+for(const label of findPlaces('Cambridge'))assert.deepEqual(findPlaces(label),[label])
+assert.equal(findPlaces('Cambridge MA, USA')[0],'케임브리지 (매사추세츠), 미국')
+console.log('국가 별칭, 동명 도시 순서, 행정구역이 붙은 표시명 재검색 OK')

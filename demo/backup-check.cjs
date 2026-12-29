@@ -41,6 +41,9 @@ const html=fs.readFileSync('index.html','utf8')
    person(0)['자산']='옛 기록'
    advanceSlots(180);paused=true
    const actor=world.people[0]
+   const next={home:'서울, 대한민국',customZone:''}
+   rememberResidence(actor,next,world.tick)
+   Object.assign(actor,next)
    for(const number of [997,1357,2797]){
     if(actor.life.last[number]!=null)continue
     const c={minute:world.tick,hour:9}
@@ -58,6 +61,12 @@ const html=fs.readFileSync('index.html','utf8')
   const previous=await snapshot(phone)
   await phone.setInputFiles('#backupFile',path)
   await phone.waitForSelector('#applyBackup')
+  const info=await phone.innerText('#backupInfo')
+  assert.match(info,/현재 게임.*아직 시작하지 않음/)
+  assert.match(info,/불러올 게임.*한국 시각/)
+  assert.match(info,/인물 1명 · 사진 1장/)
+  assert.match(info,/파일 저장 시각.*일시 정지/)
+  assert(!info.includes('가람'))
   assert.equal(await snapshot(phone),previous)
   await restore(phone)
   assert.ok(await snapshot(phone)===expected,'JSON 복원')
@@ -65,6 +74,20 @@ const html=fs.readFileSync('index.html','utf8')
    const actor=person(0)
    return [actor.assets,actor.talent,actor.priority,actor['자산'],actor.life.diary.length>=2]
   }),['부유','손재주','오래 쓰기','옛 기록',true])
+  assert.deepEqual(await phone.evaluate(()=>[world.tick,world.tick+1].map(t=>residenceAt(person(0),t).home)),['케임브리지, 영국','서울, 대한민국'])
+  await phone.locator('.news .author').first().click()
+  await phone.click('#archive > summary')
+  await phone.fill('#archive input','안경 나사만 한 구슬')
+  assert.equal(await phone.locator('#chapter-997').isVisible(),false)
+  await phone.click('#chapter-2797 summary')
+  await phone.locator('#chapter-2797 [data-chapter="997"]').press('Enter')
+  assert.equal(await phone.inputValue('#archive input'),'')
+  assert.equal(await phone.locator('#chapter-997[open] summary:focus').count(),1)
+  await phone.click('#chapter-997 [data-chapter="2797"]')
+  await phone.click('#chapter-2797 [data-chapter="1357"]')
+  assert.equal(await phone.locator('#chapter-1357[open] summary:focus').count(),1)
+  assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.equal(await snapshot(phone),expected)
   await phone.evaluate(()=>openEditor(person(0)))
   await phone.evaluate(()=>document.querySelectorAll('form details').forEach(d=>d.open=true))
   assert.equal(await phone.inputValue('[name=talent]'),'손재주')

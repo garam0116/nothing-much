@@ -57,6 +57,18 @@ const hobbyStories={
  운동:['공원 한 바퀴를 도는 동안 만난 강아지 수를 운동 일지에 적었습니다.','운동 일지에 ‘세 바퀴, 여덟 마리, 지난번 만난 애 둘’이라고 적었습니다.']
 }
 
+// Revisit a detail from the completed pair after the usual 30-day interval.
+const hobbyReturns={
+ 독서:['새 책에 꽂을 영수증을 고르다 지난번 세탁소 영수증을 발견했습니다.','세탁소 영수증 뒤에 다 읽은 책 제목을 적었습니다. 바지 두 벌 아래에 소설 한 권입니다.'],
+ 기타:['별 두 개가 있던 코드표에 작은 별을 하나 더 그렸습니다.','새로 그린 별을 지웠습니다. 손가락이 편한 자리에 다시 그렸습니다.'],
+ 작곡:['전자레인지 소리가 들어간 녹음을 다시 듣고 마지막 부분만 잘라 냈습니다.','잘라 낸 ‘띵’을 맨 앞으로 옮겼습니다. 이번에는 시작 신호 같습니다.'],
+ 요리:['점이 잔뜩 찍힌 조리법을 펼치고 가장 작은 숟가락을 꺼냈습니다.','국을 한 냄비 더 끓였습니다. 이번에는 점 세 개로 끝났습니다.'],
+ 사진:['‘맑음’을 찍었던 창문에 파란 양말이 걸렸습니다. 사진 제목을 한참 고민했습니다.','파란 양말 사진도 ‘맑음’으로 저장했습니다. 파일 이름 끝에 숫자 2가 붙었습니다.'],
+ 그림:['두 장에 걸쳐 그린 고양이를 다시 그렸습니다. 이번에는 꼬리부터 시작했습니다.','고양이 수염을 그리려고 종이를 한 장 더 붙였습니다.'],
+ 자전거:['종을 울리던 다리 밑에서 자전거를 세우고 손뼉과 종소리를 번갈아 내 봤습니다.','다리 밑을 그냥 지나쳤다가 자전거를 돌렸습니다. 종을 딱 한 번 울렸습니다.'],
+ 운동:['운동 일지에 강아지 이름을 쓸 칸을 만들었습니다. 이름을 아는 강아지는 없습니다.','운동 일지 첫 칸에 ‘항상 반대로 도는 흰 애’라고 적었습니다.']
+}
+
 function lifeEpisodes(p,minute=0,season){
  const rows=[]
  function add(key,fields,text,next,delay=1){
@@ -64,9 +76,11 @@ function lifeEpisodes(p,minute=0,season){
  }
  const cash=spendingMoney(p,minute)
  for(const [name,pair] of Object.entries(hobbyStories)){
-  const key='hobby-'+name
-  if((Array.isArray(p.hobbies)?p.hobbies.includes(name):p.hobbies===name)&&p.life?.episodeDates?.[key]==null)
-   add(key,'hobbies',...pair)
+  if(!(Array.isArray(p.hobbies)?p.hobbies.includes(name):p.hobbies===name))continue
+  const dates=p.life?.episodeDates
+  if(dates?.['hobby-'+name]==null)add('hobby-'+name,'hobbies',...pair)
+  else if(dates['finished-'+name]!=null&&minute-dates['finished-'+name]>=43200&&dates['return-'+name]==null)
+   add('return-'+name,'hobbies',...hobbyReturns[name])
  }
  const frugal=p.priority==='오래 쓰기'||p.spending==='절약형'
  const hands=p.skill==='수리'||p.talent==='손재주'
@@ -143,4 +157,4 @@ function lifeEpisodes(p,minute=0,season){
  }
  return rows.filter(row=>row.text&&row.next)
 }
-export {livingFields,lifeEpisodes,spendingMoney,profileAffinity}
+export {hobbyStories,hobbyReturns,livingFields,lifeEpisodes,spendingMoney,profileAffinity}

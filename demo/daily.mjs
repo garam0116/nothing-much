@@ -1,5 +1,5 @@
 import {cityInfo} from '../phase1/locations.mjs'
-import {lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
+import {hobbyStories,hobbyReturns,lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
 import {judge} from '../phase1/rules.mjs'
 
 export const latestVolume=55
@@ -523,9 +523,12 @@ export function candidates(scenes,p,people,c){
  }
  return options
 }
-export function choose(options,log,random=Math.random){
+export function drawPool(options,log){
  const recent=log.slice(0,10)
- const available=options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+ return options.filter(e=>!recent.some(r=>r.text===e.text||e.number&&r.number===e.number))
+}
+export function choose(options,log,random=Math.random){
+ const available=drawPool(options,log)
  let value=random()*available.reduce((sum,e)=>sum+e.weight,0)
  return available.find(e=>(value-=e.weight)<0)??available.at(-1)
 }
@@ -711,6 +714,38 @@ const hobbies={
  자전거:'강변을 따라 한 바퀴 도는 자전거 타기가 취미가 됐습니다.',
  운동:'아침마다 공원을 두 바퀴씩 돌다 운동이 취미가 됐습니다.'
 }
+// Reuse the diary timestamps from earlier versions when they still exist.
+// A due time alone is not evidence that a follow-up actually happened.
+const hobbyMilestones=new Map()
+const hobbyChapters=Object.entries(hobbyStories).map(([name,pair])=>{
+ const stages=['started-','hobby-','finished-','return-','revisited-']
+ const entries=[hobbies[name],...pair,...hobbyReturns[name]].map((text,i)=>{
+  const key=stages[i]+name
+  hobbyMilestones.set(text,key)
+  return {key,text}
+ })
+ return {name,entries}
+})
+export function rememberHobby(state,entry){
+ const key=hobbyMilestones.get(entry.text)
+ if(!key)return
+ state.episodeDates??={}
+ state.episodeDates[key]??=entry.at
+}
+export function hobbyArchive(state,tick){
+ const groups=[]
+ for(const chapter of hobbyChapters){
+  const entries=[]
+  for(const {key,text} of chapter.entries){
+   const minute=state.episodeDates?.[key]
+   if(Number.isSafeInteger(minute)&&minute>=0&&minute<=tick)
+    entries.push({minute,text})
+  }
+  if(entries.length)groups.push({scene:{chapter:'취미 · '+chapter.name},entries,at:entries.at(-1).minute})
+ }
+ return groups
+}
+
 function discoverHobby(p,minute,random){
  const day=Math.floor((minute-(p.joined??0))/1440)
  if(p.hobbies?.length||day<1||day<=(p.life.hobbyCheckDay??0))return
@@ -729,10 +764,14 @@ export function personalEpisode(p,minute,random=Math.random,start=epoch){
  if(pending&&minute>=pending.due){
   delete state.pendingEpisode
   state.episodeAt=minute
+  rememberHobby(state,{text:pending.next,at:minute})
   return pending.next
  }
  const hobby=discoverHobby(p,minute,random)
- if(hobby)return hobby
+ if(hobby){
+  rememberHobby(state,{text:hobby,at:minute})
+  return hobby
+ }
  if(pending)return
  if(minute-(state.episodeAt??-Infinity)<1440)return
  const latitude=cityInfo.get(p.home)?.latitude
@@ -744,7 +783,10 @@ export function personalEpisode(p,minute,random=Math.random,start=epoch){
  const first=state.episodeAt==null
  const personal=options.filter(row=>!row.fields.includes('home'))
  if(first?(!personal.length&&random()>.08):random()>.22)return
- const pool=first&&personal.length?personal:options
+ // Keep the normal timing and all pending follow-ups. Give an unstarted
+ // hobby the next open personal slot so a long profile cannot bury it.
+ const unstarted=personal.filter(row=>row.key.startsWith('hobby-'))
+ const pool=unstarted.length?unstarted:first&&personal.length?personal:options
  const row=pool[Math.floor(random()*pool.length)]
  state.episodeDates??={}
  state.episodeDates[row.key]=minute
