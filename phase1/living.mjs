@@ -143,4 +143,4 @@ function lifeEpisodes(p,minute=0,season){
  }
  return rows.filter(row=>row.text&&row.next)
 }
-export {livingFields,lifeEpisodes,spendingMoney,profileAffinity}
+export {hobbyStories,livingFields,lifeEpisodes,spendingMoney,profileAffinity}

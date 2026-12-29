@@ -1,5 +1,5 @@
 import {cityInfo} from '../phase1/locations.mjs'
-import {lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
+import {hobbyStories,lifeEpisodes,spendingMoney,profileAffinity} from '../phase1/living.mjs'
 import {judge} from '../phase1/rules.mjs'
 
 export const latestVolume=55
@@ -714,6 +714,34 @@ const hobbies={
  자전거:'강변을 따라 한 바퀴 도는 자전거 타기가 취미가 됐습니다.',
  운동:'아침마다 공원을 두 바퀴씩 돌다 운동이 취미가 됐습니다.'
 }
+// Reuse the diary timestamps from earlier versions when they still exist.
+// A due time alone is not evidence that a follow-up actually happened.
+const hobbyMilestones=new Map()
+for(const [name,[first,next]] of Object.entries(hobbyStories)){
+ hobbyMilestones.set(hobbies[name],'started-'+name)
+ hobbyMilestones.set(first,'hobby-'+name)
+ hobbyMilestones.set(next,'finished-'+name)
+}
+export function rememberHobby(state,entry){
+ const key=hobbyMilestones.get(entry.text)
+ if(!key)return
+ state.episodeDates??={}
+ state.episodeDates[key]??=entry.at
+}
+export function hobbyArchive(state,tick){
+ const groups=[]
+ for(const [name,[first,next]] of Object.entries(hobbyStories)){
+  const entries=[]
+  for(const [prefix,text] of [['started-',hobbies[name]],['hobby-',first],['finished-',next]]){
+   const minute=state.episodeDates?.[prefix+name]
+   if(Number.isSafeInteger(minute)&&minute>=0&&minute<=tick)
+    entries.push({minute,text})
+  }
+  if(entries.length)groups.push({scene:{chapter:'취미 · '+name},entries,at:entries.at(-1).minute})
+ }
+ return groups
+}
+
 function discoverHobby(p,minute,random){
  const day=Math.floor((minute-(p.joined??0))/1440)
  if(p.hobbies?.length||day<1||day<=(p.life.hobbyCheckDay??0))return

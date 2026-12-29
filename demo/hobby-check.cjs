@@ -34,7 +34,32 @@ const html=require('node:fs').readFileSync('index.html','utf8')
    await page.locator('summary').filter({hasText:'생활 기록'}).click()
    assert((await page.innerText('body')).includes(story.next))
    assert((await page.innerText('body')).includes('취미 · '+story.name))
+   await page.click('#archive > summary')
+   await page.fill('#archive input','취미 · '+story.name)
+   const chapter=page.locator('#archive .chapter:not([hidden])')
+   assert.equal(await chapter.count(),1)
+   await chapter.locator('summary').click()
+   assert.equal(await chapter.locator('p').count(),3)
+   assert((await chapter.innerText()).includes(story.next))
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   // Simulate a prior save with just the first-action date, then diary rollover.
+   await page.evaluate(()=>{
+    const state=world.people[0].life
+    delete state.episodeDates['started-'+world.people[0].hobbies]
+    delete state.episodeDates['finished-'+world.people[0].hobbies]
+    checkpoint()
+   })
+   await page.reload()
+   await page.evaluate(()=>{
+    world.people[0].life.diary=[]
+    checkpoint()
+   })
+   await page.reload()
+   await page.locator('[data-to="person/0"]').first().click()
+   await page.click('#archive > summary')
+   await page.fill('#archive input',story.next)
+   assert.equal(await chapter.count(),1)
+   assert.equal(await chapter.locator('p').count(),3)
    assert.deepEqual(errors,[])
    console.log(width,seed,story.name,acquired,story.at/1440,story.next)
    await page.close()

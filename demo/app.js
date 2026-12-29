@@ -131,7 +131,7 @@ function relationships(p){
 // timestamps, so a new save format or a second copy of the text isn't needed.
 function storyArchive(p){
  const {firstDay}=p.life
- const groups=[]
+ const groups=hobbyArchive(p.life,world.tick)
  const date=new Intl.DateTimeFormat('ko-KR',{timeZone:zoneFor(p.home,p.customZone)??'Asia/Seoul',
   year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
  for(let first=997;dailyScenes[first];first+=6){
@@ -332,6 +332,7 @@ function nextAction(p,stepMinutes=240){
   delete p.scene
   const diary=p.life.diary??=[]
   diary.unshift({at:world.tick,text:episode})
+  rememberHobby(p.life,diary[0])
   if(diary.length>40)diary.pop()
   return episode
  }
@@ -466,6 +467,7 @@ function resume(source,now=Date.now()){
    if(!Array.isArray(w.threads)||!Array.isArray(w.log)||!Number.isFinite(w.tick))throw Error()
    w.people.forEach((p,i)=>{
     if(p.id!==i||!p.life?.notes||!p.life.memories||typeof p.home!=='string'||typeof p.name!=='string')throw Error()
+    for(const entry of p.life.diary??[])rememberHobby(p.life,entry)
    })
   }
   worlds.splice(0,2,...data.worlds)
