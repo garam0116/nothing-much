@@ -101,3 +101,12 @@ assert.match(personalEpisode(busy,promised.due+1680,()=>0),/책갈피/)
 assert.match(personalEpisode(busy,promised.due+3120,()=>0),/바지/)
 assert.match(personalEpisode(busy,promised.due+4560,()=>0),/패치/)
 console.log('기존 예약과 휴식, 취미 우선 배정, 다른 생활 주제로 복귀 OK')
+
+for(const q of ['Cambridge UK','Cambridge, UK','UK Cambridge','Cambridge, United Kingdom','케임브리지，영국']){
+ assert.equal(findPlaces(q)[0],home,q)
+}
+assert.deepEqual(findPlaces('London').slice(0,2),['런던, 영국','런던, 캐나다'])
+assert.equal(findPlaces('런던, 캐나다')[0],'런던, 캐나다')
+for(const label of findPlaces('Cambridge'))assert.deepEqual(findPlaces(label),[label])
+assert.equal(findPlaces('Cambridge MA, USA')[0],'케임브리지 (매사추세츠), 미국')
+console.log('국가 별칭, 동명 도시 순서, 행정구역이 붙은 표시명 재검색 OK')

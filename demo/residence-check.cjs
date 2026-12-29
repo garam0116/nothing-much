@@ -18,7 +18,7 @@ const html=require('node:fs').readFileSync('index.html','utf8')
     await page.press('[name=home]','Enter')
     await page.click('form .primary')
    }
-   await city('Cambridge')
+   await city('Cambridge, UK')
    await page.click('#pause')
    await page.click('#day')
    const old=await page.evaluate(()=>{
@@ -55,7 +55,7 @@ const html=require('node:fs').readFileSync('index.html','utf8')
    await entry.locator('summary').click()
    assert.match(await entry.innerText(),/케임브리지, 영국/)
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-   await edit('런던 영국')
+   await edit('런던')
    assert.deepEqual(await page.evaluate(t=>[t,t+1,t+2].map(m=>residenceAt(person(0),m).home),old.at),
     ['케임브리지, 영국','도쿄, 일본','런던, 영국'])
    assert.deepEqual(errors,[])

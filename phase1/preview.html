@@ -426,26 +426,48 @@ for(const [code,admin,zone,latitude,...names] of cityRows){
   let index=2
   while(cityInfo.has(label))label=base+' ('+admin+' '+(index++)+'), '+country
  }
+ // The import orders rows by population, including homonyms.
+ const rank=cityInfo.size
  cityInfo.set(label,{zone:zoneNames[zone],latitude})
  const search='\n'+names.join('\n').toLowerCase()+'\n'+regionKeys[code].join('\n')+'\n'+admin.toLowerCase()+'\n'+state+'\n'
- if(existing)existing.search+=search
- else places.push({label,search})
+ if(existing){
+  existing.search+=search
+  existing.rank=rank
+ }else places.push({label,search,rank})
 }
 cityRows.length=0
 let lastQuery,results
 function findPlaces(query){
  const text=query.trim().toLowerCase()
  if(text===lastQuery)return results
- const words=text.split(/[\s,，]+/).filter(Boolean)
+ const words=text.split(/[\s,，()]+/).filter(Boolean)
  if(!words.length)return []
  const exact=[],partial=[]
  const country=countryAliases.get(text)
+ const byCountry=country&&(!/^[a-z]{2}$/.test(text)||text==='uk')
+ // A country after a comma is unambiguous. Keep bare state codes (MA,
+ // CA, IN, ...) searchable when there is no comma.
+ const parts=text.split(/[,，]/)
+ const suffix=parts.length===2&&countryAliases.get(parts[1].trim())
+ const terms=suffix?parts[0].split(/[\s()]+/).filter(Boolean):words.map(w=>
+  words.length>1&&['uk','usa','한국'].includes(w)?countryAliases.get(w):w)
+ const label=query.trim().replace(/\s*[,，]\s*/,', ')
+ if(cityInfo.has(label))return [label]
  for(const p of places){
-  if(country&&(!/^[a-z]{2}$/.test(text)||text==='uk')?p.label.endsWith(', '+country):words.every(word=>p.search.includes(word)))
-   (p.search.includes('\n'+words[0]+'\n')?exact:partial).push(p.label)
+  if(byCountry){
+   if(p.label.endsWith(', '+country))partial.push(p.label)
+   continue
+  }
+  if(suffix&&!p.label.endsWith(', '+suffix))continue
+  if(!terms.every(word=>p.search.includes(word)))continue
+  if(p.search.includes('\n'+words[0]+'\n'))exact.push(p)
+  else partial.push(p.label)
  }
+ // Preserve the curated country and abbreviation order for broad searches.
+ if(words.length===1&&!country&&text.length>1)
+  exact.sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity))
  lastQuery=text
- results=exact.concat(partial)
+ results=exact.map(p=>p.label).concat(partial)
  return results
 }
 function countryName(value){
