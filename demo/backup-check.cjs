@@ -30,6 +30,16 @@ const html=fs.readFileSync('index.html','utf8')
   await desktop.setInputFiles('#file',{name:'photo.png',mimeType:'image/png',buffer:await desktop.screenshot()})
   await desktop.waitForSelector('#remove')
   await desktop.click('form .primary')
+  await desktop.evaluate(()=>{
+   const actor=world.people[0]
+   for(const number of [997,1357,2797]){
+    if(actor.life.last[number]!=null)continue
+    const c={minute:world.tick,hour:9}
+    const e=candidates(dailyScenes,actor,world.people,c).find(x=>+x.number===number)
+    applyScene(e,actor,world.people,c)
+   }
+   checkpoint()
+  })
   const expected=await snapshot(desktop)
   assert.ok(JSON.parse(expected).worlds[1].people[0].photo.startsWith('data:image/'))
   await desktop.click('#copyBackup')
@@ -78,6 +88,13 @@ const html=fs.readFileSync('index.html','utf8')
   await phone.setInputFiles('#backupFile',path)
   await restore(phone)
   assert.ok(await snapshot(phone)===expected,'파일 복원')
+  await phone.evaluate(()=>go('person/0',true))
+  await phone.click('#archive > summary')
+  await phone.fill('#archive input','굴러가는 방향')
+  await phone.click('#archive .chapter:not([hidden]) summary')
+  assert.match(await phone.innerText('#archive'),/앞 이야기 · 문턱 \/ 헛도는 나사/)
+  assert.match(await phone.innerText('#archive'),/안경 나사만 한 구슬/)
+  assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),360)
   await phone.evaluate(()=>advanceSlots(6))
   assert.deepEqual(errors,[])
   console.log('코드와 파일, 손상과 버전 거부, 교체 전 복구, 30일 기록 일치 및 추가 진행 확인')

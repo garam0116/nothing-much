@@ -159,6 +159,46 @@ function relationships(p){
  }
  return heading('people','인간관계 · '+cards.length)+(cards.length?'<p>개인 기억 · 비공개</p>'+cards.join(''):'<article>아직 생활 게시글로 만난 사람이 없습니다.</article>')
 }
+// The short home feed can expire. These one-off scenes already have durable
+// timestamps, so a new save format or a second copy of the text isn't needed.
+function storyArchive(p){
+ const {firstDay}=p.life
+ const groups=[]
+ const date=new Intl.DateTimeFormat('ko-KR',{timeZone:zoneFor(p.home)??'Asia/Seoul',
+  year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ for(let first=997;dailyScenes[first];first+=6){
+  const entries=[]
+  for(let n=first;n<first+6;n++){
+   const minute=Math.round(firstDay[n]*1440)
+   if(firstDay[n]==null||!Number.isSafeInteger(minute)||minute<0||minute>world.tick)continue
+   entries.push({minute,text:dailyScenes[n].text})
+  }
+  if(entries.length)groups.push({entries,scene:dailyScenes[first],at:entries.at(-1).minute})
+ }
+ if(!groups.length)return ''
+ const rows=groups.sort((a,b)=>b.at-a.at).map(({scene,entries})=>{
+  const sources=scene.requires?.filter(n=>firstDay[n]!=null).map(n=>esc(dailyScenes[n].chapter))
+  const lead=sources?.length===2?'<p>앞 이야기 · '+sources.join(' / ')+'</p>':''
+  const index=scene.action?storyThread(scene,p,world.people,world.tick):null
+  const source=index!=null&&world.threads[index]?'<p>'+link('post/'+index,'원글 · '+esc(world.threads[index][1]),'back')+'</p>':''
+  return '<details class="chapter"><summary>'+esc(scene.chapter)+' · '+entries.length+'건</summary>'+lead+source+
+   entries.map(e=>'<p><small>'+date.format(epoch+e.minute*60000)+'</small><br>'+esc(e.text)+'</p>').join('')+'</details>'
+ }).join('')
+ return '<details id="archive"><summary>이어진 생활 이야기 · '+groups.length+'편</summary>'+
+  '<input type="search" aria-label="생활 이야기 검색" placeholder="제목이나 내용으로 찾기">'+
+  `<small>${zoneFor(p.home)?'현재 도시':'한국 시각'} 기준 · 최근에 이어진 순서</small>`+rows+'<p hidden>일치하는 이야기가 없습니다.</p></details>'
+}
+page.addEventListener('input',e=>{
+ if(!e.target.matches('#archive input'))return
+ const term=e.target.value.trim().toLowerCase()
+ const archive=e.target.parentElement
+ let found=false
+ for(const item of archive.querySelectorAll('.chapter')){
+  item.hidden=!item.textContent.toLowerCase().includes(term)
+  if(!item.hidden)found=true
+ }
+ archive.lastElementChild.hidden=found
+})
 function profileView(p){
  let memory='',record=''
  if(isDemo()&&p.id===2){
@@ -174,7 +214,7 @@ function profileView(p){
  '<article>'+[p.home,p.age&&'만 '+p.age+'세',p.mbti,p.favorite&&"관심사 · "+p.favorite,p.bio].filter(Boolean).map(esc).join(' · ')+'</article>'+
  (memory?'<div class="letter">개인 기억 · 비공개<p>'+memory+'</p></div><br>':'')+
  relationships(p)+heading('history','연대기')+'<article>'+(record||stamp(p.joined??0,p.id)+' 인명부에 이름을 올렸습니다.')+'</article>'+
- heading('board','작성한 글')+'<article>'+(written||'아직 쓴 글이 없습니다.')+'</article>'+
+ storyArchive(p)+heading('board','작성한 글')+'<article>'+(written||'아직 쓴 글이 없습니다.')+'</article>'+
  heading('home','생활 이력')+historyRows(world.log.filter(e=>e.id===p.id).slice(0,8))
 }
 const menus=[['home','홈'],['people','인명부'],['board','게시판'],['history','지난 소식']]
@@ -251,7 +291,7 @@ function advance(){
  world.tick++
  const examples=isDemo()?changes.length:0
  const index=(world.tick-1)%world.people.length
- const [id,text]=world.tick<=examples?changes[world.tick-1]:[index,nextAction(person(index))]
+ const [id,text]=world.tick<=examples?changes[world.tick-1]:[index,nextAction(person(index),world.people.length)]
  person(id).action=text
  recordAction(person(id))
  checkpoint()
@@ -310,8 +350,9 @@ function publish(p,entry){
    world.threads[target][3].push([p.id,'끝나고 한 번 더 들었어요.',world.tick])
   }
 }
-function nextAction(p){
+function nextAction(p,stepMinutes=240){
  const c=context(p,world.tick)
+ c.stepMinutes=stepMinutes
  prepare(p,world.people,c)
  const choices=candidates(dailyScenes,p,world.people,c)
  const personal=evening({...p,today:calendar().key},post)

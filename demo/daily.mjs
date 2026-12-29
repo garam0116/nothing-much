@@ -1,7 +1,15 @@
 import {judge} from '../phase1/rules.mjs'
 
+export const latestVolume=55
+
+const storyTraits=new Map([
+ ['계획적',['plan',1]],['즉흥적',['plan',-1]],
+ ['먼저 인사',['approach',1]],['기다림',['approach',-1]],
+ ['솔직하게',['emotion',1]],['담담하게',['emotion',-1]]
+])
+
 // Preserve the manuscript IDs. Only the opening subject is rendered by the UI.
-export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh,twelfth,thirteenth){
+export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh,twelfth,thirteenth,...collections){
  const scenes={}
  for(const line of source.split('\n')){
   const [,id,,sentence]=line.split('|').map(s=>s.trim())
@@ -177,6 +185,43 @@ export function parseScenes(source,volumeTwo,volumeThree,fourth,fifth,sixth,seve
   if(topic!==229)throw Error(volume+'집 번호 확인')
  }
  personal(13,thirteenth,965,[830,832,834,836,838,840,842,844],4)
+ if(collections.length){
+  if(!scenes[996])throw Error('13집 필요')
+  const texts=new Set(Object.values(scenes).flatMap(s=>[s.text??s,s.body]))
+  let next=997
+  for(const [i,draft] of collections.entries()){
+   const volume=i+14
+   const fail=()=>{throw Error(volume+'집 원고 확인 '+next)}
+   const subject=draft?.match(/^관심사 · (생활|음식|여행|문화|자연)\r?$/m)?.[1]
+   const condition=draft?.match(/^조건 · (언제나|비|아침|밤|주말|비 온 뒤)\r?$/m)?.[1]
+   if(!condition||!subject||!draft.startsWith('# 생활 소식 '+volume+'집 · '))fail()
+   const trait=draft.match(/^첫 장면 가중치 · (.+)$/m)?.[1]
+   if((trait||volume>=44&&volume<=49)&&!storyTraits.has(trait))fail()
+   const chapters=draft.split(/^## /m).slice(1)
+   if(chapters.length!==12)fail()
+   for(const chapter of chapters){
+    const title=chapter.split(/\r?\n/,1)[0].trim()
+    if(!title||/[<>{}]/.test(title))fail()
+    const rows=chapter.split(/\r?\n/).filter(line=>/^\|/.test(line)).slice(2)
+    if(rows.length!==6)fail()
+    for(const [j,row] of rows.entries()){
+     const fields=row.split('|').map(x=>x.trim())
+     const [,id,parent,delay,text,end]=fields
+     // Volumes 39–43 revisit the corresponding openings in 14–18 and 19–23.
+     const requires=!j&&volume>=39&&volume<=43?[next-1800,next-1440]:undefined
+     const source=!j&&volume>=51&&volume<=55?{
+      topic:209+Math.floor((next-3661)/18),action:['게시','댓글','열람'][((next-3661)/6)%3]
+     }:null
+     const expected=j?String(next-1):source?source.topic+' '+source.action:requires?.join('+')??'-'
+     if(fields.length!==6||end!==''||id!==String(next)||parent!==expected||
+      !(j?/^[1-9]\d?$/.test(delay):delay==='0')||!text?.endsWith('.')||
+      /[{}<>]|undefined|\.\.$/.test(text)||texts.has(text))fail()
+     scenes[next++]={...source,chapter:j?undefined:title,trait:j?undefined:trait,subject,condition,requires,parent:j?+parent:null,delay:+delay,text}
+     texts.add(text)
+    }
+   }
+  }
+ }
  return scenes
 }
 const sceneId=n=>String(n).padStart(3,'0')
@@ -254,6 +299,58 @@ function relationshipScenes(scenes,p,minute,offer){
    }
   }
  }
+}
+// The 3rd collection allows one author and one first reply per topic.
+// Reuse the exact thread, including zero-valued person and thread IDs.
+export function storyThread(scene,p,people,minute){
+ const {topic,action}=scene
+ const author=action==='댓글'?people.find(q=>q.life.posts[topic]):p
+ const post=author?.life.posts[topic]
+ if(!Number.isInteger(post?.index)||post.index<0)return
+ if(action==='게시')return post.index
+ const reader=people.find(q=>q.id===post.reply)
+ if(!reader||author===reader||!post.readers.has(reader.id))return
+ if(action==='댓글'?reader!==p:!post.read)return
+ const step=action==='댓글'?1:0, other=step?author.id:reader.id
+ if(p.life.memories.some(m=>m.topic===topic&&m.index===post.index&&m.step===step&&
+    m.other===other&&m.at<=minute))return post.index
+}
+// One open page per story. The whole collection shares a weight so that
+// publishing a new volume cannot crowd out replies or earlier activities.
+function offerStories(scenes,p,people,c,options){
+ const count=people.length+Number(!people.includes(p))
+ const {minute,hour}=c
+ const active={언제나:true,비:c.rain,아침:hour>=5&&hour<11,밤:hour>=20||hour<5,주말:c.weekend,'비 온 뒤':c.afterRain}
+ const {last}=p.life
+ const day=minute/1440, start=options.length
+ let total=0, latest=-Infinity
+ for(let first=997;scenes[first];first+=6){
+  let n=first
+  while(n<first+6&&last[n]!=null)n++
+  const previous=n>first?last[n-1]:null
+  if(previous!=null)latest=Math.max(latest,previous)
+  if(n===first+6)continue
+  const scene=scenes[n]
+  if(!active[scene.condition]||scene.requires?.some(id=>last[id]==null))continue
+  if(scene.action&&storyThread(scene,p,people,minute)==null)continue
+  if(previous!=null&&minute<Math.round(previous*1440)+scene.delay*1440)continue
+  let preference=1
+  if(scene.trait){
+   const [axis,direction]=storyTraits.get(scene.trait)
+   preference+=direction*((p[axis]??3)-3)*.2
+  }
+  const weight=preference*(scene.subject===p.favorite?1.5:1)*(previous==null?1:15)
+  options.push({number:String(n),text:scene.text,weight})
+  total+=weight
+ }
+ if(!total)return
+ const base=options.slice(0,start).reduce((sum,e)=>sum+e.weight,0)
+ // Automatic updates advance one minute per world, accelerated days four
+ // hours per person. Keep the same-day tail small in both modes.
+ const tail=.01*Math.min(1,(c.stepMinutes??240)/240)
+ const ratio=(day-latest<1 ? tail : .25)/Math.sqrt(count)
+ const scale=base*ratio/total
+ for(let i=start;i<options.length;i++)options[i].weight*=scale
 }
 // Inputs such as weather, trips and old possessions are supplied by the world.
 // A missing fact never grants a special event.
@@ -416,7 +513,9 @@ export function candidates(scenes,p,people,c){
    const weight=parent?2:1+((preference??3)-3)*.15
    add(n,active[when]&&(!had(n)||age(n)>=7),weight)
   }
-  return options.filter(e=>!pending.has(+e.number))
+  const available=options.filter(e=>!pending.has(+e.number))
+  if(scenes[997])offerStories(scenes,p,people,c,available)
+  return available
  }
  return options
 }
