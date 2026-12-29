@@ -1,6 +1,6 @@
 // Only game state crosses devices. No cookies, server credentials or storage keys.
 function setupBackup(){
- const panel=$('#backup'),info=$('#backupInfo'),input=$('#backupText')
+ const panel=$('#backup'),info=$('#backupInfo')
  const apply=$('#applyBackup'),undo=$('#undoBackup'),undoKey=saveKey+'.before-import'
  const limit=8*1024*1024,encoder=new TextEncoder()
  let generation=0,candidate
@@ -36,7 +36,7 @@ function setupBackup(){
   const personId=(people,id)=>Number.isInteger(id)&&!!people[id]
   const object=x=>x&&typeof x==='object'&&!Array.isArray(x)
   check([0,1].includes(data.active)&&typeof data.paused==='boolean'&&Number.isSafeInteger(data.at)&&data.at>0&&data.at<8640000000000000)
-  check(Array.isArray(data.worlds)&&data.worlds.length===2&&data.worlds[0].people.length>=5)
+  check(Array.isArray(data.worlds)&&data.worlds.length===2&&(data.worlds[0].people.length===0||data.worlds[0].people.length>=5))
   for(const {people,threads,log,tick} of data.worlds){
    check(Array.isArray(people)&&Array.isArray(threads)&&Array.isArray(log)&&Number.isSafeInteger(tick)&&tick>=0)
    const id=n=>personId(people,n)
@@ -67,24 +67,6 @@ function setupBackup(){
    })
   }
  }
- async function decodeCode(text){
-  check(text.length<limit*2,sizeError)
-  const code=text.replace(/\s/g,'')
-  check(/^NM1\.[A-Za-z0-9_-]+$/.test(code),'NM1.으로 시작하는 전체 코드를 붙여넣어 주세요.')
-  check(window.DecompressionStream,'이 브라우저에서는 JSON 파일을 이용해 주세요.')
-  const raw=atob(code.slice(4).replaceAll('-','+').replaceAll('_','/'))
-  const reader=new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
-  const chunks=[]
-  let size=0
-  for(;;){
-   const {value,done}=await reader.read()
-   if(done)break
-   size+=value.length
-   if(size>limit){await reader.cancel();throw Error(sizeError)}
-   chunks.push(value)
-  }
-  return new Blob(chunks).text()
- }
  async function preview(read){
   const ticket=reset('백업을 확인하고 있습니다.')
   try{
@@ -96,17 +78,15 @@ function setupBackup(){
    check(checksum(data)===crc,'데이터가 손상되었습니다. 원본을 다시 복사해 주세요.')
    validate(data)
    if(ticket!==generation)return
-   const counts=ws=>'내 세계 '+ws[1].people.length+'명 · 예시 세계 '+ws[0].people.length+'명'
+   const counts=ws=>'인물 '+ws[1].people.length+'명'+(ws[0].people.some(p=>p.joined!=null||p.today!=null)?' · 이전 버전 인명부 포함':'')
    info.textContent='현재　'+counts(worlds)+'\n백업　'+counts(data.worlds)+'\n'+new Date(data.at).toLocaleString('ko-KR')+' · '+(data.paused?'일시 정지':'생활 중')+'\n교체 직전의 브라우저 기록은 한 번만 보관합니다.'
    candidate=data
    apply.hidden=false
   }catch(e){
-   if(ticket===generation)reset((e.constructor===Error?e.message:'백업을 읽지 못했습니다. 코드 전체 또는 JSON 파일을 확인해 주세요.')+' 기존 기록은 유지됩니다.')
+   if(ticket===generation)reset((e.constructor===Error?e.message:'백업을 읽지 못했습니다. JSON 파일을 확인해 주세요.')+' 기존 기록은 유지됩니다.')
   }
  }
- input.oninput=()=>reset()
- panel.ontoggle=()=>{if(!panel.open){reset();input.value=''}}
- $('#checkBackup').onclick=()=>preview(()=>decodeCode(input.value))
+ panel.ontoggle=()=>{if(!panel.open)reset()}
  $('#backupFile').onchange=e=>{
   const file=e.target.files[0]
   e.target.value=''
@@ -127,28 +107,8 @@ function setupBackup(){
    info.textContent='다운로드한 JSON 파일을 다른 기기에서 선택하세요.'
   }catch(e){reset(e.message)}
  }
- $('#copyBackup').onclick=async()=>{
-  const ticket=reset('코드를 만들고 있습니다.')
-  try{
-   const stream=new Blob([pack()]).stream().pipeThrough(new CompressionStream('gzip'))
-   const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
-   let raw=''
-   for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
-   const code='NM1.'+btoa(raw).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-   if(ticket!==generation)return
-   input.value=code
-   try{
-    await navigator.clipboard.writeText(code)
-    if(ticket===generation)info.textContent=code.length.toLocaleString()+'자를 복사했습니다. 긴 코드가 잘리면 JSON 파일을 이용하세요.'
-   }catch{
-    if(ticket!==generation)return
-    input.focus();input.select()
-    info.textContent='자동 복사가 제한되어 코드를 선택했습니다. 직접 복사해 주세요.'
-   }
-  }catch{if(ticket===generation)reset('코드를 만들 수 없습니다. JSON 파일로 저장해 주세요.')}
- }
  apply.onclick=()=>{
-  if(!candidate||!confirm('브라우저의 두 세계와 사진을 교체할까요? 이전에 보관한 교체 전 기록도 갱신됩니다.'))return
+  if(!candidate||!confirm('브라우저의 진행 기록과 사진을 교체할까요? 이전에 보관한 교체 전 기록도 갱신됩니다.'))return
   try{
    check(!locked&&localStorage.getItem(saveKey)===previous,'저장 상태가 변경되었거나 잠겨 있습니다. 새로고침해 주세요.')
    const restored=JSON.stringify({...candidate,at:Date.now()})

@@ -7,29 +7,6 @@ const icons={
  mail:'M0 3h16v11H0zM2 7v5h12V7h-2v2h-2v1H6V9H4V7zM3 5v1h2v1h2v1h2V7h2V6h2V5z'
 }
 const icon=key=>`<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="${icons[key]}"/></svg>`
-const samples=[
- ['한유진','도쿄, 일본','식빵 여섯 장 중 가장 잘 나온 한 장을 고르고 있습니다.','제과점에서 일합니다. 쉬는 날에도 빵을 굽습니다.'],
- ['로빈 벨','런던, 영국','도시락 뚜껑을 열었다가 다시 닫았습니다.','서점에서 일합니다. 늦은 점심을 먹으며 게시판을 읽습니다.'],
- ['유이','요코하마, 일본','기타 케이스에 붙은 가격표를 떼고 있습니다.','지난봄에 처음으로 기타를 샀습니다.'],
- ['민수','서울, 대한민국','회사 냉장고에 넣어 둔 푸딩에 자기 이름을 썼습니다.','우표를 모읍니다. 같은 우표를 여러 장 갖고 있습니다.'],
- ['Oliver Park','뉴욕, 미국','책의 마지막 장을 읽으려고 한 정거장 더 갔습니다.','지하철에서 책을 읽습니다.']
-]
-// Each post owns its comments. Personal notes stay on the profile.
-const examplesBoard=[
- [1,'어제 올라온 식빵 사진을 찾습니다','점심 먹으면서 다시 보려는데 제목이 기억 안 나네요.',[[3,'‘어제 구운 식빵입니다’로 검색해 보세요.'],[1,'찾았어요. 감사합니다. 이제 밥 먹을게요.']]],
- [2,'소리 작게 해 주세요','처음으로 한 곡을 끝까지 쳤어요. 끝에 한숨만 잘라 냈습니다. 신청곡도 받을게요.',[[1,'끝나고 한 번 더 들었어요.']]],
- [3,'냉장고에 이름 쓸 때 무슨 펜 쓰세요?','물기가 있어서 자꾸 지워져요.',[[0,'저는 마스킹 테이프에 써서 붙여요.']]],
- [4,'책갈피로 쓰던 영수증을 찾습니다','어느 책에 끼웠는지 기억이 안 나서 책을 전부 흔들어 보고 있어요.',[]],
- [0,'어제 구운 식빵입니다','식히는 동안 한 장 먹어서 다섯 장만 남았어요.',[[1,'빵 결이 참 고와요. 내일도 올려 주시나요?']]],
- [0,'오늘은 집에서 구웠어요','여섯 장 중에 이게 제일 잘 나왔습니다.',[]]
-]
-// Minutes from July 6, 22:14 KST. Preserve original registration times on redraw.
-const sampleTimes=[[-12,-8,-4],[-76*1440-50,-76*1440-41],[-85,-78],[-120],[-1440,-1435],[1]]
-examplesBoard.forEach((entry,i)=>{
- entry[5]=[null,'녹음 · 첫 연주.mp3',null,null,'사진 · 식빵.jpg','사진 · 오늘의 빵.jpg'][i]
- entry[4]=sampleTimes[i][0]
- entry[3].forEach((comment,j)=>comment.push(sampleTimes[i][j+1]))
-})
 function stamp(minute,id){
  const date=new Date(epoch+minute*60000)
  const home=person(id).home,zone=zoneFor(home)
@@ -49,25 +26,11 @@ const changes=[
  [3,'푸딩 뚜껑에 쓴 이름을 손가락으로 문질러 봤습니다.'],
  [4,'내려야 했던 역으로 돌아가는 길에 다음 책을 펼쳤습니다.']
 ]
-const cast=samples.map(([name,home,action,bio],id)=>({name,home,action,bio,photo:portrait(id),id}))
-function createWorld(people){
- return {people,threads:people.length?examplesBoard:[],tick:0,log:people.map((p,i)=>({id:p.id,text:p.action,at:-i*3}))}
-}
 const dailyScenes=DAILY_SCENES
-cast.forEach((p,i)=>{
- p.favorite=['음식','문화','자연','생활','여행'][i]
- p.life=life()
- p.job=['제과점 직원','서점 직원',null,'회사원'][i]
-})
-// The example performance and its first reply predate the opening scene.
-Object.assign(cast[2].life.last,{31:-94,34:-77,35:-76,71:-76,73:-76})
-cast[2].life.post={index:1,audio:true,first:1,read:true,saved:true,open:true}
-const worlds=[createWorld(cast),createWorld([])]
-// Earlier demo activity, kept separate from each person's current action.
-for(const [id,number] of [[0,'019'],[1,'016'],[2,'036'],[3,'025'],[4,'020'],[0,'012'],[1,'011']]){
- worlds[0].log.push({id,text:dailyScenes[number],at:-3*worlds[0].log.length})
-}
-let world=worlds[0],paused=false,stack=[],view='home',editing=null
+// Keep the v1 slot indices so old local saves and JSON backups remain readable.
+const worlds=Array.from({length:2},()=>({people:[],threads:[],tick:0,log:[]}))
+const hasLegacyPeople=()=>worlds[0].people.some(p=>p.joined!=null||p.today!=null)
+let world=worlds[1],paused=false,stack=[],view='home',editing=null
 const page=$('#page'), dialog=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const isDemo=()=>world===worlds[0]
@@ -221,7 +184,7 @@ const menus=[['home','홈'],['people','인명부'],['board','게시판'],['histo
 function columns(a,b){return '<div class="columns"><div>'+a+'</div><div>'+b+'</div></div>'}
 function screen(){
  const [key,n]=view.split('/')
- if(!world.people.length)return heading('people','빈 인명부')+'<article><h2>첫 사람은 어디에 사나요?</h2><p>이름과 도시를 적으면 하루가 시작됩니다.</p>'+link('new','＋ 첫 사람 등록','primary')+'</article>'
+ if(!world.people.length)return '<div class="start"><h2>첫 사람은 어디에 사나요?</h2><p>이름과 사는 도시를 정해 주세요.<br>그 사람의 하루가 한 줄씩 도착합니다.</p>'+link('new','＋ 첫 사람 등록','primary')+'</div>'
  switch(key){
   case 'post':return columns(thread(+n),roster())
   case 'person':return columns(profileView(person(+n)),board())
@@ -246,7 +209,9 @@ function elapsed(minutes){
 function renderPage(){
  $('nav').innerHTML=menus.map(([k,title])=>`<button data-menu="${k}" aria-pressed="${view===k||view.startsWith(k==='people'?'person/':k==='board'?'post/':'!')}">${icon(k)}${title}</button>`).join('')+'<small>'+calendar().label+'</small>'
  page.innerHTML=(stack.length?link('back','‹ 돌아가기','back')+'<br><br>':'')+screen()
- $('#world').textContent=isDemo()?(worlds[1].people.length?'내 세계로':'첫 방문 체험'):'예시 세계로'
+ $('nav').hidden=$('#shell footer').hidden=!world.people.length
+ $('#world').hidden=!hasLegacyPeople()
+ $('#world').textContent=isDemo()?'내 인명부로 돌아가기':'이전 버전 인명부 열기'
  clock()
 }
 function clock(){
@@ -486,7 +451,13 @@ function resume(source,now=Date.now()){
    })
   }
   worlds.splice(0,2,...data.worlds)
-  world=worlds[data.active]
+  world=worlds[1]
+  if(data.active===0){
+   // Never apply time spent in the old sample roster to the personal roster.
+   paused=false
+   storageStatus.textContent=hasLegacyPeople()?'기존 인물은 이전 버전 인명부에서 확인할 수 있습니다.':'내 인명부에서 시작합니다.'
+   return
+  }
   paused=data.paused
   if(!cloud.token)storageStatus.textContent='이 브라우저에 저장된 기록을 불러왔습니다.'
   if(paused||!world.people.length)return

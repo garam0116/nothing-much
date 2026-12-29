@@ -19,7 +19,7 @@ async function open(width){
  p.on('pageerror',e=>{errors.push(e);console.error(e)})
  p.setDefaultTimeout(5000)
  await p.goto(url)
- await p.waitForSelector('#clock:not(:empty)')
+ await p.waitForSelector('#page:not(:empty)')
  return p
 }
 async function login(p,name,register=false){
@@ -38,6 +38,11 @@ async function login(p,name,register=false){
 const revision=(p,n)=>p.waitForFunction(n=>cloud.rev===n&&!cloud.busy,n)
 try{
  const phone=await open(360)
+ await phone.click('[data-to=new]')
+ await phone.fill('[name=name]','하늘')
+ await phone.fill('[name=home]','서울')
+ await phone.click('#cities div')
+ await phone.click('form .primary')
  await phone.click('#pause')
  const guest=await phone.evaluate(()=>localStorage.getItem(saveKey))
  phone.once('dialog',d=>d.accept())
@@ -71,7 +76,7 @@ try{
  assert.equal(await other.evaluate(()=>requestAccount('restore',{rev:1,target:3}).catch(e=>e)),400)
  assert.equal(await other.evaluate(()=>requestAccount('save',{rev:1,data:{}}).catch(e=>e)),400)
  await other.context().setOffline(true)
- await other.click('#pause')
+ await other.evaluate(()=>{paused=true;checkpoint()})
  await other.getByText('저장 재시도',{exact:true}).waitFor()
  await other.context().setOffline(false)
  await other.getByText('저장 재시도',{exact:true}).click()
