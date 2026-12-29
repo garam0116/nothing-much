@@ -87,3 +87,17 @@ for(let i=0;i<8;i++){
 assert.equal(acquired.size,8)
 assert.equal(lifeEpisodes({hobbies:['사진','독서']}).filter(r=>r.key.startsWith('hobby-')).length,2)
 console.log('여덟 취미의 첫 장면, 복원 후 후속 시각, 장기 중복 방지 OK')
+
+const busy={life:life(),joined:0,priority:'나누기',dream:'개인전',language:'영어'}
+const firstDream=personalEpisode(busy,0,()=>.99)
+assert.match(firstDream,/개인전/)
+const promised={...busy.life.pendingEpisode}
+assert.match(personalEpisode(busy,1440,()=>0),/독서/)
+assert.deepEqual(busy.life.pendingEpisode,promised)
+assert.equal(personalEpisode(busy,promised.due,()=>0),promised.next)
+assert.equal(personalEpisode(busy,promised.due+1439,()=>0),undefined)
+assert.equal(personalEpisode(busy,promised.due+1440,()=>.99),undefined)
+assert.match(personalEpisode(busy,promised.due+1680,()=>0),/책갈피/)
+assert.match(personalEpisode(busy,promised.due+3120,()=>0),/바지/)
+assert.match(personalEpisode(busy,promised.due+4560,()=>0),/패치/)
+console.log('기존 예약과 휴식, 취미 우선 배정, 다른 생활 주제로 복귀 OK')

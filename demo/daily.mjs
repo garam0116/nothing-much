@@ -747,7 +747,10 @@ export function personalEpisode(p,minute,random=Math.random,start=epoch){
  const first=state.episodeAt==null
  const personal=options.filter(row=>!row.fields.includes('home'))
  if(first?(!personal.length&&random()>.08):random()>.22)return
- const pool=first&&personal.length?personal:options
+ // Keep the normal timing and all pending follow-ups. Give an unstarted
+ // hobby the next open personal slot so a long profile cannot bury it.
+ const unstarted=personal.filter(row=>row.key.startsWith('hobby-'))
+ const pool=unstarted.length?unstarted:first&&personal.length?personal:options
  const row=pool[Math.floor(random()*pool.length)]
  state.episodeDates??={}
  state.episodeDates[row.key]=minute
