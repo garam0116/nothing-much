@@ -41,11 +41,13 @@ const html=require('node:fs').readFileSync('index.html','utf8')
    await chapter.locator('summary').click()
    assert.equal(await chapter.locator('p').count(),3)
    assert((await chapter.innerText()).includes(story.next))
+   const opening=await chapter.locator("p").first().innerText()
+   assert.match(opening,/취미가 됐습니다/)
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
    // Simulate a prior save with just the first-action date, then diary rollover.
    await page.evaluate(()=>{
     const state=world.people[0].life
-    delete state.episodeDates['started-'+world.people[0].hobbies]
+    for(const key of Object.keys(state.episodeDates))if(key.startsWith('started-'))delete state.episodeDates[key]
     delete state.episodeDates['finished-'+world.people[0].hobbies]
     checkpoint()
    })
@@ -60,6 +62,8 @@ const html=require('node:fs').readFileSync('index.html','utf8')
    await page.fill('#archive input',story.next)
    assert.equal(await chapter.count(),1)
    assert.equal(await chapter.locator('p').count(),3)
+   await chapter.locator("summary").click()
+   assert.equal(await chapter.locator("p").first().innerText(),opening)
    if(width===360){
     // Exercise the same path as a long absence from the single-file game.
     await page.evaluate(()=>{
@@ -74,7 +78,8 @@ const html=require('node:fs').readFileSync('index.html','utf8')
     await page.fill('#archive input','취미 · '+story.name)
     await chapter.locator('summary').click()
     assert.equal(await chapter.locator('p').count(),5)
-    assert.match(await chapter.innerText(),/항상 반대로 도는 흰 애/)
+    const last=await page.evaluate(()=>hobbyReturns[world.people[0].hobbies][1])
+    assert((await chapter.innerText()).includes(last))
    }
    assert.deepEqual(errors,[])
    console.log(width,seed,story.name,acquired,story.at/1440,story.next)

@@ -125,3 +125,30 @@ assert.equal(findPlaces('런던, 캐나다')[0],'런던, 캐나다')
 for(const label of findPlaces('Cambridge'))assert.deepEqual(findPlaces(label),[label])
 assert.equal(findPlaces('Cambridge MA, USA')[0],'케임브리지 (매사추세츠), 미국')
 console.log('국가 별칭, 동명 도시 순서, 행정구역이 붙은 표시명 재검색 OK')
+
+function firstHobby(profile,roll){
+ const p={...profile,life:life()}
+ const draws=[0,roll]
+ const text=personalEpisode(p,1440,()=>draws.shift())
+ assert.match(text,/취미가 됐습니다/)
+ assert.deepEqual(hobbyArchive(JSON.parse(JSON.stringify(p.life)),1440)[0].entries,[{minute:1440,text}])
+ return [p.hobbies,text]
+}
+const openings=new Set()
+for(let i=0;i<24;i++){
+ const [name,text]=firstHobby({},(i+.5)/24)
+ assert.equal(name,[...acquired][Math.floor(i/3)])
+ openings.add(text)
+}
+assert.equal(openings.size,24)
+for(const [profile,extra] of [
+ [{job:'서점 직원',talent:'언어'},['독서']],
+ [{skill:'연주',talent:'음악'},['기타','작곡']],
+ [{job:'제과점 직원',skill:'요리'},['요리']],
+ [{skill:'그림',talent:'그림'},['그림']],
+ [{skill:'수리'},['자전거']]
+]){
+ const tickets=[...acquired,...extra]
+ tickets.forEach((expected,i)=>assert.equal(firstHobby(profile,(i+.5)/tickets.length)[0],expected))
+}
+console.log('취미 계기 24편, 저장 복원, 설정 중복 가중 방지 OK')
