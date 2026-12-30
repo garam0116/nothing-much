@@ -62,6 +62,7 @@ const html=require('node:fs').readFileSync('index.html','utf8')
    await page.fill('#archive input',story.next)
    assert.equal(await chapter.count(),1)
    assert.equal(await chapter.locator('p').count(),3)
+   await chapter.locator("summary").click()
    assert.equal(await chapter.locator("p").first().innerText(),opening)
    if(width===360){
     // Exercise the same path as a long absence from the single-file game.
