@@ -9,8 +9,10 @@ function percentile(values,q=.5){
  values.sort((a,b)=>a-b)
  return (values[Math.ceil(values.length*q)-1]/1440).toFixed(1)
 }
-const reasons=[]
-for(const detailed of [false,true]){
+const reasons=[],distribution=[]
+const names=['독서','기타','작곡','요리','사진','그림','자전거','운동']
+for(const label of ['기본','상세','서점·음악']){
+ const counts=new Map()
  const found=[],started=[],waits=[]
  let finished=0,revisited=0
  const delays={pending:0,rest:0,other:0,miss:0,start:0}
@@ -18,7 +20,8 @@ for(const detailed of [false,true]){
   let n=seed,at,next
   const random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)
   const p={home:'케임브리지, 영국',life:life(),joined:0}
-  if(detailed)Object.assign(p,{talent:'손재주',spending:'절약형',priority:'나누기',dream:'개인전',language:'영어'})
+  if(label==='서점·음악')Object.assign(p,{job:'서점 직원',skill:'연주',talent:'음악'})
+  if(label==='상세')Object.assign(p,{talent:'손재주',spending:'절약형',priority:'나누기',dream:'개인전',language:'영어'})
   for(let t=0;t<=90*1440;t+=240){
    const waiting=at!=null&&!next
    const reserved=!!p.life.pendingEpisode
@@ -36,6 +39,7 @@ for(const detailed of [false,true]){
     assert(t>=1440)
     at=t
     found.push(t)
+    counts.set(p.hobbies,(counts.get(p.hobbies)??0)+1)
    }
    if(p.life.episodeDates?.['hobby-'+p.hobbies]===t){
     assert(!next)
@@ -56,10 +60,15 @@ for(const detailed of [false,true]){
  }
  assert.equal(delays.start,started.length)
  if(started.length===1000)assert.equal(Object.values(delays).reduce((a,b)=>a+b)*240,waits.reduce((a,b)=>a+b))
- reasons.push('| '+[detailed?'상세':'기본',...[delays.pending,delays.rest,delays.miss,delays.other,delays.start].map(n=>(n/6/found.length).toFixed(2)),(Object.values(delays).reduce((a,b)=>a+b)/6/found.length).toFixed(2)].join(' | ')+' |')
- console.log('| '+[detailed?'상세':'기본',found.length,percentile(found),percentile(found,.9),started.length,percentile(started),finished,revisited,percentile(waits)].join(' | ')+' |')
+ distribution.push([label,...names.map(name=>counts.get(name)??0)])
+ reasons.push('| '+[label,...[delays.pending,delays.rest,delays.miss,delays.other,delays.start].map(n=>(n/6/found.length).toFixed(2)),(Object.values(delays).reduce((a,b)=>a+b)/6/found.length).toFixed(2)].join(' | ')+' |')
+ console.log('| '+[label,found.length,percentile(found),percentile(found,.9),started.length,percentile(started),finished,revisited,percentile(waits)].join(' | ')+' |')
 }
 console.log('\n## 획득부터 첫 장면까지의 평균 일수\n\n획득 다음 판정부터 첫 장면까지 각 4시간을 한 번만 셉니다. 예약에는 다른 이야기의 후속 장면을 받는 시점도 포함합니다. 휴식은 직전 소식 이후의 대기, 미발생은 추첨 자체가 열리지 않은 때입니다. 다른 주제가 뽑히면 이후의 예약과 휴식도 길어질 수 있습니다.\n')
 console.log('| 설정 | 예약 | 휴식 | 미발생 | 다른 주제 당첨 | 취미 당첨 | 합계 |\n|---|---|---|---|---|---|---|')
 console.log(reasons.join('\n'))
+console.log('\n## 취미별 인원\n\n서점·음악은 서점 직원에 특기 연주와 재능 음악을 함께 지정했습니다. 독서·기타·작곡은 각각 2/11, 나머지는 각각 1/11이 기대 비율입니다.\n')
+console.log('| 설정 | '+names.join(' | ')+' |')
+console.log('|---|'+ '---|'.repeat(names.length))
+for(const row of distribution)console.log('| '+row.join(' | ')+' |')
 console.log('\n재현 명령은 `node demo/hobby-simulate.mjs`입니다.')
